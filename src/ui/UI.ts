@@ -1,6 +1,6 @@
 import { POWERS } from '../entities/PowerUp';
-import { Tile } from '../game/level';
-import type { LiquidKind, SectorId } from '../game/level';
+import { LEVELS, Tile, turnOf, waveName } from '../game/level';
+import type { LevelId, LiquidKind, SectorId, Turn } from '../game/level';
 import type { Best } from '../game/storage';
 import type { World } from '../game/World';
 import type { Stage } from '../gfx/Stage';
@@ -16,9 +16,12 @@ import type { IconName } from './icons';
 import { Intro } from './Intro';
 import { logo } from './logo';
 
-export type Screen = 'menu' | 'play' | 'pause' | 'over';
+/** `travel` = el telón entre un nivel y el siguiente. */
+export type Screen = 'menu' | 'play' | 'pause' | 'over' | 'travel';
 
 export interface Summary {
+  /** Ha terminado el último nivel: en vez de reintentar, puede seguir. */
+  won: boolean;
   wave: number;
   kills: number;
   maxChain: number;
@@ -32,7 +35,11 @@ export interface Actions {
   pause(): void;
   resume(): void;
   restart(): void;
+  /** Seguir en el siguiente nivel tras haber ganado. */
+  next(): void;
   menu(): void;
+  /** Nivel en el que se empezará, por su índice. */
+  choose(level: number): void;
   toggle(option: Option): void;
 }
 
@@ -51,6 +58,11 @@ const PLACES: Record<SectorId, string> = {
   solar: 'Atento al cielo: los meteoros golpean a todos',
   criolab: 'El refrigerante se cruza con DASH',
   nucleo: 'Tira a los robots al plasma del reactor',
+};
+/** Lo que se lee en el telón mientras se monta el nivel. */
+const ARRIVALS: Record<LevelId, string> = {
+  ciudad: 'Seis distritos suspendidos sobre el abismo.',
+  estacion: 'Cintas que arrastran, lluvia de meteoros y seis máquinas nuevas. En el reactor duerme el LEVIATÁN.',
 };
 const SPLASH: Record<LiquidKind, string> = { lava: '¡A LA LAVA!', water: '¡AL AGUA!', coolant: '¡CONGELADO!', plasma: '¡AL PLASMA!' };
 const TIPS: Record<number, string> = { 8: 'Élites dorados: siempre sueltan una mejora' };
@@ -74,11 +86,18 @@ export class UI {
   private readonly menu: HTMLElement;
   private readonly pause: HTMLElement;
   private readonly over: HTMLElement;
+  private readonly travel: HTMLElement;
   private readonly play: HTMLElement;
   private readonly guides: HTMLElement[] = [];
   private readonly record = h('div', 'record');
   private readonly rows: Record<'wave' | 'kills' | 'chain' | 'score' | 'best', HTMLElement>;
   private readonly overTitle = h('h2');
+  private readonly overNote = h('p', 'note', '¡NUEVO RÉCORD!');
+  private readonly again: HTMLButtonElement;
+  private won = false;
+  private readonly start: HTMLButtonElement;
+  private readonly levels: HTMLButtonElement[];
+  private readonly stamp = { level: h('em'), name: h('strong'), text: h('p') };
   private readonly toggles: { option: Option; el: HTMLButtonElement; on: IconName; off: IconName }[] = [];
   private lastBlocked = 0;
   private lastDome = 0;
@@ -99,11 +118,21 @@ export class UI {
     const options = (...list: HTMLElement[]): HTMLElement => h('div', 'options', ...list);
     const menuGuide = h('div', 'guide-slot');
     this.guides.push(menuGuide);
+    this.start = button('cta', 'Jugar', actions.play, h('span', '', 'JUGAR'));
+    this.levels = LEVELS.map((l, i) => {
+      const el = button('level', `Nivel ${i + 1}: ${l.name}`, () => actions.choose(i), h('b', '', String(i + 1)), h('span', '', l.name.split(' ')[0]!));
+      el.setAttribute('role', 'radio');
+      return el;
+    });
+    const chooser = h('div', 'levels', ...this.levels);
+    chooser.setAttribute('role', 'radiogroup');
+    chooser.setAttribute('aria-label', 'Nivel');
     this.menu = h('section', 'screen menu',
       h('div', 'hero', logo(), h('p', 'tagline', 'PLANTA · APILA · DETONA')),
       h('div', 'start',
         this.record,
-        button('cta', 'Jugar', actions.play, h('span', '', 'JUGAR')),
+        chooser,
+        this.start,
         options(this.toggle('sound'), this.toggle('music'), this.fullscreen()),
       ),
       menuGuide,
@@ -136,17 +165,22 @@ export class UI {
     const [bestRow, best] = stat('trophy', 'Récord');
     const score = h('div', 'final');
     this.rows = { wave, kills, chain, best, score };
+    this.again = button('cta', '', () => (this.won ? actions.next() : actions.restart()));
     this.over = h('section', 'screen over',
       h('div', 'panel',
-        this.overTitle, score,
+        this.overTitle, h('div', 'result', score, this.overNote),
         h('div', 'stats', waveRow, killsRow, chainRow, bestRow),
-        button('cta', 'Reintentar', actions.restart, icon('retry'), h('span', '', 'REINTENTAR')),
+        this.again,
         button('ghost', 'Salir al menú', actions.menu, icon('home'), h('span', '', 'MENÚ')),
       ),
     );
 
+    // ------------------------------------------------------- telón de viaje
+    this.travel = h('section', 'screen travel', h('div', 'stamp', this.stamp.level, this.stamp.name, this.stamp.text, h('i', 'loading')));
+    this.travel.setAttribute('role', 'status');
+
     this.play = h('div', 'play', this.texts.root, this.hud.root, this.intro.root, this.banner.root, this.coach.root, input.touch.root);
-    root.append(this.play, this.menu, this.pause, this.over);
+    root.append(this.play, this.menu, this.pause, this.over, this.travel);
     this.setDevice(input.device);
     this.subscribe();
     this.layout();
@@ -195,8 +229,23 @@ export class UI {
       icon('trophy'),
       h('span', '', 'RÉCORD'),
       h('b', '', best.score > 0 ? num(best.score) : '—'),
-      ...(best.wave > 0 ? [h('em', '', `Oleada ${best.wave}`)] : []),
+      ...(best.wave > 0 ? [h('em', '', `Oleada ${waveName(best.wave)}`)] : []),
     );
+  }
+
+  /** Marca el nivel elegido en el menú. */
+  setLevel(index: number): void {
+    this.levels.forEach((el, i) => {
+      el.classList.toggle('on', i === index);
+      el.setAttribute('aria-checked', String(i === index));
+    });
+  }
+
+  /** El menú espera a que se monte un nivel: el fondo se apaga y el botón lo dice. */
+  setLoading(on: boolean): void {
+    this.root.classList.toggle('loading', on);
+    document.body.classList.toggle('veiled', on);
+    setText(this.start.firstElementChild as HTMLElement, on ? 'CARGANDO…' : 'JUGAR');
   }
 
   setDevice(device: Device): void {
@@ -226,14 +275,23 @@ export class UI {
     this.root.dataset['screen'] = screen;
     this.menu.inert = screen !== 'menu';
     this.pause.inert = screen !== 'pause';
+    this.travel.inert = screen !== 'travel';
     this.over.inert = screen !== 'over';
     this.play.inert = screen !== 'play';
     this.cursor();
   }
 
-  /** Deja el marcador listo para una partida nueva. */
-  begin(): void {
-    this.hud.reset();
+  /** Baja el telón y cuenta adónde se va. */
+  announce({ stage, level, lap }: Turn): void {
+    setText(this.stamp.level, `NIVEL ${stage}`);
+    setText(this.stamp.name, level.name);
+    setText(this.stamp.text, lap > 0 ? `Vuelta ${lap + 1}: han vuelto todos, y vienen más duros.` : ARRIVALS[level.id]);
+    this.show('travel');
+  }
+
+  /** Deja el marcador listo para una partida nueva o, con `fresh` a falso, para otro nivel de la misma. */
+  begin(fresh = true): void {
+    if (fresh) this.hud.reset();
     this.texts.clear();
     this.banner.clear();
     this.intro.clear();
@@ -241,9 +299,15 @@ export class UI {
   }
 
   gameOver(s: Summary): void {
+    this.won = s.won;
     this.over.classList.toggle('new-record', s.record);
-    setText(this.overTitle, s.record ? '¡NUEVO RÉCORD!' : 'FIN DE LA PARTIDA');
-    setText(this.rows.wave, String(s.wave));
+    this.over.classList.toggle('won', s.won);
+    this.overNote.hidden = !(s.won && s.record);
+    setText(this.overTitle, s.won ? `¡${this.world.grid.level.name.split(' ')[0]} LIBERADA!` : s.record ? '¡NUEVO RÉCORD!' : 'FIN DE LA PARTIDA');
+    const label = s.won ? 'CONTINUAR' : 'REINTENTAR';
+    this.again.replaceChildren(icon(s.won ? 'play' : 'retry'), h('span', '', label));
+    this.again.setAttribute('aria-label', s.won ? 'Continuar en el siguiente nivel' : 'Reintentar');
+    setText(this.rows.wave, waveName(s.wave));
     setText(this.rows.kills, num(s.kills));
     setText(this.rows.chain, s.maxChain > 1 ? `x${s.maxChain}` : '—');
     setText(this.rows.score, num(s.score));
@@ -323,11 +387,15 @@ export class UI {
 
     on('sector:enter', ({ sector: s }) => banner.show(s.name, PLACES[s.id], 'place', 2.3, css(s.color)));
     on('wave:start', ({ wave, boss }) => {
-      if (!boss) banner.show(`OLEADA ${wave}`, TIPS[wave] ?? '', 'wave', TIPS[wave] ? 2.8 : 1.7);
+      if (!boss) banner.show(`OLEADA ${waveName(wave)}`, TIPS[wave] ?? '', 'wave', TIPS[wave] ? 2.8 : 1.7);
     });
     on('boss:spawn', ({ name }) => banner.show(name, BOSS_TIPS[name] ?? '', 'boss', 3));
     on('boss:kill', ({ name }) => banner.show(`${name} ${name.endsWith('A') ? 'DESTRUIDA' : 'DESTRUIDO'}`, '', 'clear', 2.2));
     on('wave:clear', () => this.intro.hush());
-    on('wave:clear', ({ bonus }) => banner.show('¡OLEADA SUPERADA!', `+${num(bonus)} puntos`, 'clear', 1.9));
+    on('wave:clear', ({ wave, bonus }) => {
+      const last = turnOf(wave).stage !== turnOf(wave + 1).stage;
+      banner.show(last ? '¡NIVEL SUPERADO!' : '¡OLEADA SUPERADA!', `+${num(bonus)} puntos`, 'clear', last ? 2.4 : 1.9);
+    });
+    on('sector:seal', () => texts.spawn('SIN SALIDA', 'info', player.x, 2.4, player.z, 1.1));
   }
 }

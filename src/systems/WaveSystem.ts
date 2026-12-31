@@ -1,6 +1,7 @@
 import { PLAYER, WAVES } from '../game/config';
-import type { BossKind, MinionKind } from '../game/config';
-import type { SectorId } from '../game/level';
+import type { BossKind, MinionKind, RobotKind } from '../game/config';
+import { firstWave } from '../game/level';
+import type { Level, SectorId } from '../game/level';
 import { chance, clamp, pick, rand, shuffle } from '../game/math';
 import type { World } from '../game/World';
 import { ScoreSystem } from './ScoreSystem';
@@ -37,13 +38,16 @@ const SCRIPT: Record<number, readonly string[]> = {
   14: ['ihh', 'lli', 'Vaee', 'iBbv'],
 };
 
-const BOSSES: readonly { kind: BossKind; escort: readonly string[] }[] = [
+/** `arena` = se le espera en su sitio y se libra a puerta cerrada, sin puentes. */
+const BOSSES: readonly { kind: BossKind; escort: readonly string[]; arena?: boolean }[] = [
   { kind: 'colossus', escort: ['dd'] },
   { kind: 'hydra', escort: ['hh', 'sk'] },
   { kind: 'mothership', escort: ['dd', 'cc'] },
   { kind: 'titan', escort: ['dd', 'll'] },
-  { kind: 'leviathan', escort: ['dd', 'kk'] },
+  { kind: 'leviathan', escort: ['dd', 'kk'], arena: true },
 ];
+const bossOf = (wave: number): (typeof BOSSES)[number] | null =>
+  wave % WAVES.bossEvery === 0 ? BOSSES[(wave / WAVES.bossEvery - 1) % BOSSES.length]! : null;
 
 const COST: Record<Recruit, number> = {
   drone: 1, kamikaze: 2, hound: 2, sniper: 3, spider: 3, cyborg: 3, ghost: 3, medic: 3, turret: 4, tank: 4,
@@ -86,6 +90,20 @@ const EVERYONE = Object.keys(COST) as Recruit[];
 const ORBITAL: readonly Recruit[] = ['splitter', 'bomber', 'drill', 'tesla', 'aegis', 'magnet'];
 const VETERANS = EVERYONE.filter((k) => !ORBITAL.includes(k));
 const ORBITAL_FROM = 10;
+
+/** Todos los robots que pueden salir en un nivel durante la primera vuelta. */
+export const castOf = (level: Level): RobotKind[] => {
+  const first = firstWave(level);
+  const end = first + level.route.length;
+  const cast: RobotKind[] = end > ORBITAL_FROM ? [...EVERYONE, 'shard'] : [...VETERANS];
+  for (let w = first; w < end; w++) {
+    const boss = bossOf(w);
+    if (!boss) continue;
+    cast.push(boss.kind);
+    if (boss.kind === 'leviathan') cast.push('vertebra', 'stinger');
+  }
+  return cast;
+};
 
 /**
  * Oleadas progresivas: guion inicial, presupuesto creciente después y un
@@ -132,7 +150,7 @@ export class WaveSystem {
     }
     if (this.state === 'travel') {
       this.timer -= dt;
-      if (sectors.arrived || this.timer <= 0) this.begin();
+      if (sectors.arrived || (this.timer <= 0 && !bossOf(this.wave + 1)?.arena)) this.begin();
     } else if (this.state === 'fight') {
       this.nextGroup -= dt;
       const next = this.groups[0];
@@ -154,10 +172,10 @@ export class WaveSystem {
     world.sectors.guiding = false;
     world.robots.hpScale = Math.min(3.4, 1 + 0.09 * (wave - 1));
     world.robots.speedScale = Math.min(1.32, 1 + 0.018 * (wave - 1));
-    const bossTurn = wave % WAVES.bossEvery === 0;
-    const boss = bossTurn && !world.demo ? BOSSES[(wave / WAVES.bossEvery - 1) % BOSSES.length]! : null;
+    const boss = world.demo ? null : bossOf(wave);
     world.bus.emit('wave:start', { wave, boss: boss?.kind ?? null, sector: world.sectors.target });
     if (boss) {
+      if (boss.arena) world.sectors.seal();
       const lap = Math.floor((wave / WAVES.bossEvery - 1) / BOSSES.length);
       const at = world.sectors.spot(7.5, true);
       world.robots.spawnBoss(boss.kind, at.x, at.z, 1 + 0.55 * lap + 0.02 * wave);
@@ -215,7 +233,9 @@ export class WaveSystem {
     world.player.heal(PLAYER.waveHeal);
     world.bus.emit('wave:clear', { wave: this.wave, bonus: ScoreSystem.waveBonus(this.wave) });
     world.sectors.advance(this.wave);
-    world.crates.refill(world.sectors.target);
+    // La siguiente oleada es de otro nivel: la pondrá en marcha `World.travel()`.
+    if (world.sectors.leaving) this.state = 'idle';
+    else world.crates.refill(world.sectors.target);
   }
 }
 

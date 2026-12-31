@@ -1,3 +1,5 @@
+import type { PowerKind } from '../entities/PowerUp';
+
 /*
  * Todos los números que definen cómo se siente "El Bombas".
  * Distancias en metros (1 unidad de three.js), tiempos en segundos.
@@ -137,7 +139,12 @@ export const WAVES = {
   travel: 24,
   /** A más distancia que esta, un robot se teletransporta junto al jugador. */
   leash: 25,
+  /** Tras la última oleada de un nivel sin nave de salida, lo que se tarda en darlo por ganado. */
+  outro: 3.6,
 } as const;
+
+/** Mejoras con las que se empieza en cada nivel si se entra directamente desde el menú. */
+export const KITS: readonly (readonly PowerKind[])[] = [[], ['bomb', 'bomb', 'radius', 'radius', 'speed', 'shield']];
 
 export const CRATES = {
   /** Celdas de suelo por cada caja y por cada barril de un distrito. */

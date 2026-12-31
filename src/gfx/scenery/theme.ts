@@ -25,7 +25,8 @@ export interface Backdrop {
 export interface Extras {
   readonly still: readonly Object3D[];
   readonly moving: readonly Object3D[];
-  update(t: number): void;
+  /** `lift` = segundos desde que despegó la nave de salida; 0 = sigue posada. */
+  update(t: number, lift: number): void;
 }
 export type ExtrasMaker = (level: Level, mat: SurfaceMaterial) => Extras;
 

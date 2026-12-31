@@ -446,6 +446,24 @@ export class Effects {
       this.sparks(x, 0.1, z, Math.round(5 * this.detail), 4.5, 0.3, BRIDGE);
       this.shake(0.05, x, z);
     });
+    bus.on('sector:seal', () => this.stage.rig.addTrauma(0.45));
+    // La recoge un haz de luz y la nave levanta el polvo del helipuerto.
+    bus.on('level:leave', ({ level: { exit, props } }) => {
+      if (!exit) return;
+      const { x, z } = exit;
+      this.pulse(x, 0.05, z, 2.4, 0.3, 0.45, CYAN, 1.4, 0, false);
+      this.puff(Puff.Glow, x, 1, z, 1.4, 0.2, 0.35, CYAN);
+      this.sparks(x, 0.4, z, 28, 5, 0.7, CYAN, 0, 9, 0);
+      lights.flash(x, 1.6, z, CYAN, 70, 9, 0.5);
+      const ship = props.find((p) => p.kind === 'nave');
+      if (!ship) return;
+      for (let i = 0; i < 11; i++) {
+        this.after(0.1 + i * 0.13, () => {
+          this.dustRing(ship.x, ship.z, 1.2 + i * 0.22, 12, 5 + i * 0.4);
+          this.shake(0.1, ship.x, ship.z);
+        });
+      }
+    });
     // De los puentes que se abren, la cámara mira el que lleva al siguiente distrito.
     bus.on('sector:goal', ({ sector }) => {
       const { grid, sectors } = this.world;

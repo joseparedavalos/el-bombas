@@ -15,25 +15,35 @@ import type { Command } from '../input/InputManager';
 import type { Texture } from 'three';
 import { UI } from '../ui/UI';
 import type { Option } from '../ui/UI';
-import { LEVELS } from './level';
+import { firstWave, LEVELS, turnOf } from './level';
 import type { Level } from './level';
-import { damp } from './math';
+import { clamp, damp } from './math';
 import { load, loadBest, save } from './storage';
 import { TimeFlow } from './TimeFlow';
 import { idleIntent } from './types';
 import { World } from './World';
 
-/** `dying` = cámara lenta entre el golpe final y la pantalla de Game Over. */
-type Phase = 'menu' | 'play' | 'pause' | 'dying' | 'over';
+/**
+ * `dying` = cámara lenta entre el golpe final y la pantalla de Game Over;
+ * `leaving` = la nave despega con El Bombas dentro; `travel` = telón echado
+ * mientras se prepara el nivel siguiente.
+ */
+type Phase = 'menu' | 'play' | 'pause' | 'dying' | 'over' | 'leaving' | 'travel';
 
 const STEP = 1 / 60;
 /** En móvil, las pantallas de 120 Hz se quedan en 60 FPS: misma fluidez, la mitad de calor. */
 const MOBILE_GAP = 10;
-/** Oleada del escaparate del menú: en la avenida, variada y sin mini-jefe. */
-const DEMO_WAVE = 8;
+/** Oleada del escaparate del menú en cada nivel: en la avenida y en el reactor, variadas y sin mini-jefe. */
+const DEMO_WAVES = [8, 14];
+/** Segundos desde que se sube a la nave hasta que baja el telón. */
+const TAKEOFF = 2.5;
+/** Milisegundos: lo que tarda el telón (o el fondo del menú) en taparlo todo y lo que se deja leer. */
+const CURTAIN = 380;
+const CARD = 2600;
 
 const paint = (): Promise<void> =>
   new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, Math.max(0, ms)));
 
 /** Une todas las piezas y lleva el ciclo de la partida. */
 export class Game {
@@ -49,9 +59,21 @@ export class Game {
   private readonly idle = idleIntent();
   /** Escenarios ya construidos: cada nivel se levanta la primera vez que hace falta. */
   private readonly sceneries = new Map<Level, Scenery>();
+  private scenery!: Scenery;
   private phase: Phase = 'menu';
   private last = 0;
-  private dyingFor = 0;
+  /** Segundos que lleva la fase en curso (solo `dying` y `leaving`). */
+  private clock = 0;
+  /** Índice del nivel elegido en el menú. */
+  private chosen = clamp(Math.round(load('nivel', 0)) || 0, 0, LEVELS.length - 1);
+  /** Se está montando un nivel: el bucle no dibuja. */
+  private loading = false;
+  /** Han pulsado JUGAR mientras se montaba. */
+  private eager = false;
+  /** La demo del menú ha llegado al final de su nivel. */
+  private demoOver = false;
+  /** La partida ha terminado bien: se puede seguir en el nivel siguiente. */
+  private won = false;
   /** El autopiloto juega la partida real (pruebas de resistencia). */
   autoplay = false;
 
@@ -61,25 +83,16 @@ export class Game {
     const stage = new Stage(canvas, mobile);
     progress(0.2);
     await paint();
-    const world = new World();
-    const noise = makeNoiseTexture();
-    const scenery = new Scenery(stage, LEVELS[0]!, world.sectors.spansOf(LEVELS[0]!), noise);
-    stage.scene.add(scenery.root);
-    progress(0.55);
+    const game = new Game(new World(), stage, makeNoiseTexture(), root);
+    progress(0.35);
     await paint();
-    const game = new Game(world, stage, scenery, noise, root);
-    progress(0.75);
-    await paint();
-    await warmUp(stage, game.world, scenery, game.effects, game.draw);
+    await game.raise(LEVELS[game.chosen]!, () => progress(0.7));
     progress(1);
     game.openMenu();
     return game;
   }
 
-  private constructor(
-    readonly world: World, readonly stage: Stage, private scenery: Scenery, private readonly noise: Texture, root: HTMLElement,
-  ) {
-    this.sceneries.set(scenery.level, scenery);
+  private constructor(readonly world: World, readonly stage: Stage, private readonly noise: Texture, root: HTMLElement) {
     this.draw = new DrawList(noise);
     stage.scene.add(world.scene, this.draw.root);
     this.effects = new Effects(world, stage, this.flow, noise);
@@ -99,13 +112,16 @@ export class Game {
     );
     stage.rig.thumbs = this.input.device === 'touch';
     this.ui = new UI(root, world, stage, this.input, {
-      play: () => this.newGame(),
+      play: () => this.play(),
       pause: () => this.pause(),
       resume: () => this.resume(),
-      restart: () => this.newGame(),
+      restart: () => this.retry(),
+      next: () => void this.travel(),
       menu: () => this.openMenu(),
+      choose: (level) => void this.choose(level),
       toggle: (o) => this.toggle(o),
     });
+    this.ui.setLevel(this.chosen);
 
     this.audio.attach(window);
     this.sfx = new Sfx(world, this.audio);
@@ -116,9 +132,17 @@ export class Game {
     world.bus.on('player:death', () => {
       if (this.phase !== 'play') return;
       this.phase = 'dying';
-      this.dyingFor = 0;
+      this.clock = 0;
       this.input.active = false;
       stage.rig.mode = 'death';
+    });
+    world.bus.on('level:leave', ({ level }) => {
+      if (this.phase === 'menu') this.demoOver = true;
+      if (this.phase !== 'play') return;
+      this.input.active = false;
+      if (level.exit) this.board(level);
+      else if (this.autoplay) void this.travel();
+      else this.finish(true);
     });
 
     addEventListener('resize', () => this.ui.layout());
@@ -136,33 +160,121 @@ export class Game {
   private openMenu(): void {
     this.phase = 'menu';
     this.input.active = false;
-    this.restartWorld(true, DEMO_WAVE - 1);
+    this.world.reset(true, DEMO_WAVES[this.chosen]! - 1);
+    this.settle();
     this.stage.rig.mode = 'orbit';
     this.ui.setBest(loadBest());
     this.ui.show('menu');
   }
 
-  newGame(fromWave = 0): void {
-    this.sfx.click(true);
-    this.phase = 'play';
-    this.restartWorld(false, fromWave);
-    this.stage.rig.mode = 'follow';
-    // Un plano general de la ciudad que baja en picado hasta El Bombas.
-    this.stage.rig.reveal(this.world.player.x, this.world.player.z - 3);
-    this.input.reset();
-    this.input.active = true;
-    this.music.restart();
-    this.ui.begin();
-    this.ui.show('play');
+  /** Cambia el nivel en el que se empieza. El menú lo enseña de fondo en cuanto está montado. */
+  private async choose(index: number): Promise<void> {
+    if (this.loading || this.phase !== 'menu' || index === this.chosen) return;
+    this.chosen = index;
+    save('nivel', index);
+    this.sfx.click();
+    this.ui.setLevel(index);
+    const level = LEVELS[index]!;
+    if (!this.sceneries.has(level)) {
+      this.loading = true;
+      this.eager = false;
+      this.ui.setLoading(true);
+      await sleep(CURTAIN);
+      await this.raise(level);
+      this.loading = false;
+      this.ui.setLoading(false);
+    }
+    if (this.eager) this.play();
+    else this.openMenu();
   }
 
-  private restartWorld(demo: boolean, fromWave: number): void {
+  /** JUGAR: desde la primera oleada del nivel elegido. */
+  private play(): void {
+    this.eager = this.loading;
+    if (!this.loading) this.newGame(firstWave(LEVELS[this.chosen]!) - 1);
+  }
+
+  /** REINTENTAR: desde el principio del nivel en el que se estaba. */
+  private retry(): void {
+    this.newGame(firstWave(this.world.grid.level) - 1);
+  }
+
+  /** Partida nueva, como si ya se hubieran superado `fromWave` oleadas. */
+  newGame(fromWave = 0): void {
+    this.sfx.click(true);
+    this.world.reset(false, fromWave);
+    this.settle();
+    this.music.restart();
+    this.ui.begin();
+    this.enter();
+  }
+
+  /** El mundo acaba de cambiar de sitio: escenario, luz y cámara lo siguen sin transición. */
+  private settle(): void {
     this.flow.reset();
     this.effects.clear();
-    this.world.reset(demo, fromWave);
+    this.won = this.demoOver = false;
     this.showLevel(this.world.grid.level);
+    this.scenery.lift = 0;
     this.stage.setMood(MOODS[this.world.sectors.current.id], 1);
     this.stage.rig.settle();
+  }
+
+  /** A jugar, con un plano general que baja en picado hasta El Bombas. */
+  private enter(): void {
+    const { rig } = this.stage;
+    this.phase = 'play';
+    rig.mode = 'follow';
+    rig.reveal(this.world.player.x, this.world.player.z - 3);
+    this.input.reset();
+    this.input.active = true;
+    this.ui.show('play');
+    // Si se ha ido a otra pestaña mientras se cargaba, le espera en pausa.
+    if (document.hidden) this.pause();
+  }
+
+  /** Sube a la nave, que despega hacia el nivel siguiente. */
+  private board(level: Level): void {
+    this.phase = 'leaving';
+    this.clock = 0;
+    this.input.reset();
+    this.world.player.board();
+    const ship = level.props.find((p) => p.kind === 'nave');
+    if (ship) this.stage.rig.glanceAt(ship.x - 4, ship.z, TAKEOFF * 2);
+  }
+
+  /** Telón, montaje del nivel que toca y llegada, con todo lo que el jugador lleve ganado. */
+  private async travel(): Promise<void> {
+    if (this.phase === 'travel') return;
+    const { world, ui } = this;
+    const cleared = world.waves.wave;
+    const turn = turnOf(cleared + 1);
+    this.phase = 'travel';
+    this.input.active = false;
+    this.sfx.travel();
+    ui.announce(turn);
+    const since = performance.now();
+    await sleep(CURTAIN);
+    this.loading = true;
+    await this.raise(turn.level);
+    world.travel(cleared);
+    this.settle();
+    ui.begin(false);
+    await sleep(CARD - (performance.now() - since));
+    this.loading = false;
+    this.enter();
+  }
+
+  /**
+   * Monta el escenario de un nivel la primera vez que hace falta y lo deja todo
+   * en la GPU. El mundo queda en ese nivel, sin preparar: luego toca `reset` o `travel`.
+   */
+  private async raise(level: Level, built: () => void = () => {}): Promise<void> {
+    if (this.sceneries.has(level)) return;
+    this.showLevel(level);
+    built();
+    await paint();
+    await warmUp(this.stage, this.world, this.scenery, this.effects, this.draw);
   }
 
   /** Deja a la vista el escenario de un nivel. */
@@ -174,6 +286,8 @@ export class Game {
       this.stage.scene.add(next.root);
     }
     for (const s of this.sceneries.values()) s.root.visible = s === next;
+    // A otro nivel se llega de golpe: la cámara no cruza el vacío que hay entre los dos.
+    if (next !== this.scenery) this.stage.rig.focus.set(this.world.player.x, 0, this.world.player.z);
     this.scenery = next;
   }
 
@@ -196,15 +310,17 @@ export class Game {
     this.ui.show('play');
   }
 
-  private finish(): void {
+  /** Fin de la partida: por haber caído o por haber terminado el último nivel. */
+  private finish(won = false): void {
     this.phase = 'over';
+    this.won = won;
     const { score, waves } = this.world;
     const best = loadBest();
     const record = score.score > best.score;
     const next = { score: Math.max(best.score, score.score), wave: Math.max(best.wave, waves.wave) };
     if (!this.autoplay) save('record', next);
-    if (record) this.sfx.record();
-    this.ui.gameOver({ wave: waves.wave, kills: score.kills, maxChain: score.maxChain, score: score.score, best: next, record });
+    if (record || won) this.sfx.record();
+    this.ui.gameOver({ won, wave: waves.wave, kills: score.kills, maxChain: score.maxChain, score: score.score, best: next, record });
   }
 
   private command(c: Command): void {
@@ -212,7 +328,8 @@ export class Game {
     else if (c === 'pause') {
       if (this.phase === 'play') this.pause();
       else this.resume();
-    } else if (this.phase === 'menu' || this.phase === 'over') this.newGame();
+    } else if (this.phase === 'menu') this.play();
+    else if (this.phase === 'over') void (this.won ? this.travel() : this.retry());
     else if (this.phase === 'pause') this.resume();
   }
 
@@ -251,6 +368,10 @@ export class Game {
       if (this.stage.mobile && ms < MOBILE_GAP) return;
       this.last = now;
       if (document.hidden) return;
+      if (this.loading) {
+        this.scoreMusic();
+        return;
+      }
       // En pausa apenas se dibuja: esos fotogramas no dicen nada del rendimiento.
       if (this.phase !== 'pause') this.stage.governor.sample(ms);
       this.frame(Math.min(ms / 1000, 0.05));
@@ -283,9 +404,12 @@ export class Game {
     }
     fxTime.value = world.time;
 
-    if (this.phase === 'dying') {
-      this.dyingFor += real;
-      if (this.dyingFor > 1.9) this.finish();
+    if (this.demoOver) this.openMenu();
+    if (this.phase === 'dying' || this.phase === 'leaving') this.clock += real;
+    if (this.phase === 'dying' && this.clock > 1.9) this.finish();
+    if (this.phase === 'leaving') {
+      this.scenery.lift = this.clock;
+      if (this.clock > TAKEOFF) void this.travel();
     }
 
     draw.begin();
@@ -304,10 +428,11 @@ export class Game {
 
   /** La música sigue a la acción: menú, respiro, combate o mini-jefe. */
   private scoreMusic(): void {
-    const { music, world } = this;
+    const { music, world, phase } = this;
     music.place = world.sectors.current.id;
-    if (this.phase === 'menu' || this.phase === 'over' || this.phase === 'dying') music.level = 0;
-    else if (this.phase === 'pause') music.level = 1;
+    music.stage = world.grid.level.id;
+    if (phase === 'menu' || phase === 'over' || phase === 'dying' || phase === 'travel') music.level = 0;
+    else if (phase === 'pause' || phase === 'leaving') music.level = 1;
     else music.level = world.robots.boss ? 3 : world.waves.resting ? 1 : 2;
     music.update();
   }

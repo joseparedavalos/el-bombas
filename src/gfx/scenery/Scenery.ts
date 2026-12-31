@@ -26,6 +26,8 @@ export class Scenery {
   readonly root = new Group();
   /** 0 = calma, 1 = alarma (oleada con mini-jefe): tiñe las luces del suelo. */
   alarm = 0;
+  /** Segundos desde que despegó la nave que lleva al siguiente nivel; 0 = en tierra. */
+  lift = 0;
 
   private readonly floor: Floor;
   private readonly backdrop: Backdrop;
@@ -40,6 +42,8 @@ export class Scenery {
     const runs = findRuns(level);
     const mouths = findMouths(level, runs);
     const mat = new SurfaceMaterial({ color: 0x8fb0ff, strength: 0.1 });
+    // La nave de salida despega: es una pieza aparte.
+    const props = level.props.filter((p) => !(level.exit && p.kind === 'nave'));
 
     this.floor = new Floor(level, makeFloorLayers(theme.finishes, stage.highDetail, anisotropy));
     this.backdrop = theme.backdrop(stage);
@@ -53,7 +57,7 @@ export class Scenery {
     // Dos mallas por distrito: lo que se apoya en el suelo y lo que rodea y cuelga de la plataforma.
     for (const sector of level.sectors) {
       const solid = new Kit();
-      for (const p of level.props) {
+      for (const p of props) {
         if (p.sector === sector.index) solid.group({ at: [p.x, 0, p.z] }, () => PROP_MODELS[p.kind](solid, p, level));
       }
       const around = new Kit();
@@ -68,7 +72,7 @@ export class Scenery {
     }
 
     const shades = new Kit();
-    for (const p of level.props) shades.group({ at: [p.x, 0, p.z] }, () => PROP_SHADES[p.kind](shades, p, level));
+    for (const p of props) shades.group({ at: [p.x, 0, p.z] }, () => PROP_SHADES[p.kind](shades, p, level));
     for (const m of mouths) {
       for (const s of [-1, 1]) {
         const [x, z] = [m.x + (Math.cos(m.heading) * s * m.width) / 2, m.z - (Math.sin(m.heading) * s * m.width) / 2];
@@ -97,7 +101,7 @@ export class Scenery {
     this.bridges.update(dt);
     const gates = this.signs.gates.value;
     for (const [i, s] of this.spans.entries()) gates[i] = s.t < 0 ? 0 : damp(gates[i]!, 1.05, s.t > 900 ? 60 : 3.2, dt);
-    this.extras.update(this.t);
+    this.extras.update(this.t, this.lift);
 
     this.floor.pulse = 0.9 + 0.1 * Math.sin(this.t * 1.9);
     this.floor.alarm = this.alarm * (0.55 + 0.45 * Math.sin(this.t * 5.5));

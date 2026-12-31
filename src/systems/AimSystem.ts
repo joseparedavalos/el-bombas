@@ -161,7 +161,7 @@ export class AimSystem {
 
   draw(d: DrawList): void {
     const p = this.world.player;
-    if (!p.alive) return;
+    if (!p.alive || p.away) return;
     const color = this.lock ? CYAN : RED;
     const { x, z } = this.point;
     const y = this.world.grid.topAt(x, z) + 0.05;

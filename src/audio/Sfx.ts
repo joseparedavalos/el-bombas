@@ -285,6 +285,22 @@ export class Sfx {
         });
       }
     });
+    // Alarma y compuertas: nadie sale de aquí.
+    on('sector:seal', () => {
+      const v = a.voice(0.7, 0, 0.6);
+      for (let i = 0; i < 3; i++) a.tone(v, { type: 'square', f: 620, to: 470, at: i * 0.34, dur: 0.24, gain: 0.16 });
+      for (let i = 0; i < 6; i++) a.metal(v, 150 + i * 14, 0.5, 0.34, 0.2 + i * 0.15);
+      a.tone(v, { f: 90, to: 32, at: 1.15, dur: 0.8, gain: 0.9 });
+    });
+    // Sube a bordo y las turbinas cogen vueltas.
+    on('level:leave', ({ level }) => {
+      if (!level.exit) return;
+      const v = a.voice(0.7, 0, 0.45);
+      [0, 7, 12, 19].forEach((s, i) => a.tone(v, { type: 'triangle', f: note(s, 440), at: i * 0.06, dur: 0.3, gain: 0.3 }));
+      a.tone(v, { type: 'sawtooth', f: 60, to: 420, glide: 2.2, dur: 2.7, gain: 0.16, attack: 0.5 });
+      a.tone(v, { type: 'sawtooth', f: 61, to: 428, glide: 2.2, dur: 2.7, gain: 0.16, attack: 0.5 });
+      a.noise(v, { filter: 'bandpass', f: 240, to: 2600, q: 0.8, dur: 2.8, gain: 0.75, attack: 0.8 });
+    });
     on('wave:clear', () => {
       const v = a.voice(0.55, 0, 0.5);
       [0, 3, 7, 12, 15, 19].forEach((s, i) => {
@@ -618,6 +634,15 @@ export class Sfx {
     const v = this.a.voice(0.4, 0, 0.1);
     this.a.tone(v, { type: 'square', f: strong ? 660 : 920, to: strong ? 1320 : 1240, dur: strong ? 0.12 : 0.045, gain: 0.3 });
     if (strong) this.a.tone(v, { f: 165, to: 80, dur: 0.16, gain: 0.8 });
+  }
+
+  /** El telón: un barrido largo que cubre lo que tarda en montarse el nivel. */
+  travel(): void {
+    if (!this.a.ready) return;
+    const v = this.a.voice(0.55, 0, 0.7);
+    this.a.noise(v, { filter: 'bandpass', f: 1800, to: 160, q: 0.8, dur: 2.4, gain: 0.7, attack: 0.05 });
+    this.a.tone(v, { f: 220, to: 40, glide: 1.6, dur: 2, gain: 0.6, attack: 0.03 });
+    [0, 7, 14, 19].forEach((s, i) => this.a.tone(v, { type: 'triangle', f: note(s, 220), at: 0.3 + i * 0.16, dur: 1.6, gain: 0.16, attack: 0.12 }));
   }
 
   record(): void {

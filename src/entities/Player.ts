@@ -23,6 +23,8 @@ export class Player implements Vec2 {
   hp: number = PLAYER.hp;
   shield = 0;
   alive = true;
+  /** Va en la nave, camino del siguiente nivel. */
+  away = false;
   /** Hacia dónde apunta el torso. */
   heading = Math.PI;
   maxBombs: number = BOMB.base;
@@ -58,16 +60,22 @@ export class Player implements Vec2 {
     this.model.torso.rotation.order = 'YXZ';
   }
 
-  reset(x = 0, z = 2.2): void {
+  /** Partida nueva: pierde todas las mejoras. */
+  reset(): void {
+    this.shield = 0;
+    this.maxBombs = BOMB.base;
+    this.radiusLevel = this.speedLevel = this.megaBombs = 0;
+  }
+
+  /** Lo planta en un sitio, entero y quieto, con las mejoras que lleve. */
+  place(x: number, z: number): void {
     this.x = x;
     this.z = z;
     this.vx = this.vz = this.knockX = this.knockZ = 0;
     this.hp = PLAYER.hp;
-    this.shield = 0;
     this.alive = true;
+    this.away = false;
     this.heading = this.hips = Math.PI;
-    this.maxBombs = BOMB.base;
-    this.radiusLevel = this.speedLevel = this.megaBombs = 0;
     this.invuln = 1;
     this.dashCooldown = this.dashTime = this.hop = 0;
     this.vaulting = false;
@@ -75,6 +83,13 @@ export class Player implements Vec2 {
     this.recoil = 0;
     this.model.root.visible = true;
     this.model.mat.flash = 0;
+  }
+
+  /** Ha subido a la nave: deja de estar en el mapa. */
+  board(): void {
+    this.away = true;
+    this.vx = this.vz = 0;
+    this.model.root.visible = false;
   }
 
   get speed(): number {
@@ -93,7 +108,7 @@ export class Player implements Vec2 {
     this.time += dt;
     this.invuln = Math.max(0, this.invuln - dt);
     this.dashCooldown = Math.max(0, this.dashCooldown - dt);
-    if (!this.alive) return;
+    if (!this.alive || this.away) return;
 
     const mag = Math.min(1, Math.hypot(intent.moveX, intent.moveZ));
     if (intent.dash && this.dashCooldown === 0) this.startDash(intent.moveX, intent.moveZ, mag);
@@ -173,7 +188,7 @@ export class Player implements Vec2 {
 
   /** Devuelve true si el golpe conectó (con escudo o sin él). */
   hurt(amount: number, fromX: number, fromZ: number, self = false): boolean {
-    if (!this.alive || this.invuln > 0) return false;
+    if (!this.alive || this.away || this.invuln > 0) return false;
     const dx = this.x - fromX;
     const dz = this.z - fromZ;
     const l = Math.hypot(dx, dz) || 1;
@@ -276,7 +291,7 @@ export class Player implements Vec2 {
   }
 
   draw(d: DrawList): void {
-    if (!this.alive) return;
+    if (!this.alive || this.away) return;
     if (!this.world.grid.hollow(this.x, this.z)) d.stains.shadow(this.x, this.z, 0.72, 0.62);
     if (this.shield > 0) {
       const a = 0.42 + 0.08 * Math.sin(this.time * 4) + this.shieldPulse;

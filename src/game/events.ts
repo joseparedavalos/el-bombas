@@ -3,7 +3,7 @@ import type { PowerKind } from '../entities/PowerUp';
 import type { Robot } from '../entities/robots/Robot';
 import type { RGB } from '../gfx/batches';
 import type { Blast } from '../systems/BombSystem';
-import type { Bridge, Sector } from './level';
+import type { Bridge, Level, Sector } from './level';
 
 /** Lo que un robot anuncia antes o durante sus ataques. */
 export type AlertKind =
@@ -65,6 +65,13 @@ export interface GameEvents {
   /** Nuevo destino. `here` = el jugador ya está en él. */
   'sector:goal': { sector: Sector; here: boolean };
   'sector:enter': { sector: Sector; first: boolean };
+
+  /** La pelea es a puerta cerrada: se retiran los puentes. */
+  'sector:seal': { sector: Sector };
+  /** Nivel superado: por `exit` se sube a la nave (si la hay). */
+  'level:clear': { level: Level };
+  /** El jugador se va del nivel, por la nave o por haberlo terminado. */
+  'level:leave': { level: Level };
 
   'wave:start': { wave: number; boss: string | null; sector: Sector };
   'wave:clear': { wave: number; bonus: number };

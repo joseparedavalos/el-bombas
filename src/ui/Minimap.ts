@@ -81,7 +81,7 @@ export class Minimap {
 
     if (sectors.guiding && !sectors.arrived) {
       const t = (this.time * 0.8) % 1;
-      const { x, z } = sectors.target;
+      const { x, z } = sectors.goal;
       g.lineWidth = 3.5;
       g.strokeStyle = `rgba(255, 255, 255, ${(1 - t).toFixed(2)})`;
       g.beginPath();

@@ -1,4 +1,5 @@
 import { BOMB, MAX_SHIELD, PLAYER, ROBOTS } from '../game/config';
+import { turnOf, waveName } from '../game/level';
 import { clamp, clamp01, damp } from '../game/math';
 import type { World } from '../game/World';
 import type { Stage } from '../gfx/Stage';
@@ -86,7 +87,7 @@ export class Hud {
   }
 
   update(dt: number): void {
-    const { player: p, score: s, waves, robots, bombs } = this.world;
+    const { player: p, score: s, waves, robots, bombs, grid } = this.world;
     const frac = clamp01(p.hp / PLAYER.hp);
     this.lag = frac > this.lag ? frac : damp(this.lag, frac, 3.5, dt);
     this.hp.style.transform = `scaleX(${frac.toFixed(3)})`;
@@ -108,7 +109,10 @@ export class Hud {
       this.ammo.classList.toggle('none', free === 0);
     }
 
-    setText(this.wave, waves.wave > 0 ? `OLEADA ${waves.wave}` : 'PREPÁRATE');
+    // Recién llegado a un nivel, la última oleada librada fue de otro.
+    const next = turnOf(waves.wave + 1);
+    const fresh = waves.wave === 0 || (next.local === 1 && next.level === grid.level);
+    setText(this.wave, fresh ? 'PREPÁRATE' : `OLEADA ${waveName(waves.wave)}`);
     const n = waves.resting ? 0 : waves.remaining;
     if (n > 0) setText(this.leftText, String(n));
     this.left.classList.toggle('on', n > 0);
@@ -152,9 +156,9 @@ export class Hud {
       else this.goal.classList.remove('on');
     }
     if (!on) return;
-    const { target, distance, ahead } = sectors;
-    this.goal.style.setProperty('--tint', css(target.color));
-    setText(this.goalName, target.name);
+    const { target, distance, ahead, leaving } = sectors;
+    this.goal.style.setProperty('--tint', leaving ? 'var(--cyan)' : css(target.color));
+    setText(this.goalName, leaving ? 'SUBE A LA NAVE' : target.name);
     setText(this.goalLeft, distance < 0 ? 'Tendiendo el puente…' : `a ${Math.max(5, Math.round(distance / 5) * 5)} m`);
     // La cámara mira al norte: arriba en pantalla es −Z.
     this.goalArrow.style.transform = `rotate(${Math.atan2(ahead.x - p.x, p.z - ahead.z).toFixed(2)}rad)`;

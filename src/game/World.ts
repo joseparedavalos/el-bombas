@@ -15,6 +15,7 @@ import { RobotSystem } from '../systems/RobotSystem';
 import { ScoreSystem } from '../systems/ScoreSystem';
 import { SectorSystem } from '../systems/SectorSystem';
 import { WaveSystem } from '../systems/WaveSystem';
+import { KITS } from './config';
 import { Emitter } from './events';
 import type { GameBus } from './events';
 import { turnOf } from './level';
@@ -55,8 +56,17 @@ export class World {
     this.scene.add(this.player.model.root);
   }
 
+  /** Partida nueva, como si ya se hubieran superado `fromWave` oleadas. */
   reset(demo: boolean, fromWave = 0): void {
     this.demo = demo;
+    this.player.reset();
+    if (!demo) for (const kind of KITS[turnOf(fromWave + 1).level.index]!) this.player.apply(kind);
+    this.score.reset();
+    this.travel(fromWave);
+  }
+
+  /** Deja al jugador, con lo que lleve ganado, ante la oleada que toca y en su nivel. */
+  travel(fromWave: number): void {
     this.robots.reset();
     this.bombs.reset();
     this.shots.reset();
@@ -68,9 +78,8 @@ export class World {
     // Se empieza en el distrito de la oleada que toca, un poco por debajo del centro.
     const { x, z } = this.sectors.target;
     const at = this.grid.ground({ x, z: z + 2.2 }, 0.45);
-    this.player.reset(at.x, at.z);
+    this.player.place(at.x, at.z);
     this.crates.reset();
-    this.score.reset();
     this.aim.reset();
     this.waves.start(fromWave);
     this.player.animate(0);

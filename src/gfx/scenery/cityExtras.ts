@@ -1,11 +1,17 @@
-import { InstancedMesh, Matrix4, Mesh, Quaternion, ShaderMaterial, Vector3 } from 'three';
-import type { BufferGeometry } from 'three';
+import { Group, InstancedMesh, Matrix4, Mesh, Quaternion, ShaderMaterial, Vector3 } from 'three';
+import type { BufferGeometry, Object3D } from 'three';
 import { PAL } from '../../game/config';
+import type { Level, Prop } from '../../game/level';
+import { clamp01, smooth } from '../../game/math';
 import { premultiplied } from '../batches';
 import { Kit } from '../Kit';
+import { shadowOnly } from '../materials';
+import type { SurfaceMaterial } from '../materials';
+import { PROP_MODELS } from './props';
+import { PROP_SHADES } from './shades';
 import type { Extras, ExtrasMaker } from './theme';
 
-/* Piezas de la ciudad que se mueven solas: núcleos de los generadores, radar y hologramas. */
+/* Piezas de la ciudad que se mueven solas: núcleos de los generadores, radar, hologramas y la nave de salida. */
 
 const coreRing = (): BufferGeometry => {
   const k = new Kit();
@@ -71,7 +77,21 @@ const holoBomb = (): BufferGeometry => {
   return k.build();
 };
 
-export const cityExtras: ExtrasMaker = ({ props }, mat): Extras => {
+/** La nave del helipuerto, con su silueta para la sombra. */
+const ship = (p: Prop, level: Level, mat: SurfaceMaterial): Object3D => {
+  const root = new Group();
+  const body = new Kit();
+  PROP_MODELS[p.kind](body, p, level);
+  const shade = new Kit();
+  PROP_SHADES[p.kind](shade, p, level);
+  const cast = new Mesh(shade.build(), shadowOnly);
+  cast.castShadow = true;
+  root.add(new Mesh(body.build([0, 0.7, 0.45], 'south'), mat), cast);
+  return root;
+};
+
+export const cityExtras: ExtrasMaker = (level, mat): Extras => {
+  const { props } = level;
   const cores = props.filter((p) => p.kind === 'generador');
   const rings = new InstancedMesh(coreRing(), mat, cores.length);
   const radar = new Mesh(radarDish(), mat);
@@ -83,12 +103,19 @@ export const cityExtras: ExtrasMaker = ({ props }, mat): Extras => {
   const bomb = new Mesh(holoBomb(), holo);
   bomb.position.set(-10.4, 1.9, -15.8);
   tree.renderOrder = bomb.renderOrder = 2.6;
+  const pad = props.find((p) => p.kind === 'nave')!;
+  const taxi = ship(pad, level, mat);
 
   const m = new Matrix4();
   const q = new Quaternion();
   const at = new Vector3();
   const one = new Vector3(1, 1, 1);
-  const update = (t: number): void => {
+  const update = (t: number, lift: number): void => {
+    // Sube a pulso, baja el morro y sale disparada hacia el oeste.
+    const rise = smooth(clamp01(lift / 1.5));
+    const dash = Math.max(0, lift - 1.1);
+    taxi.position.set(pad.x - dash * dash * 9, rise * 3.4 + dash * dash * 1.6 + Math.sin(lift * 9) * 0.05 * rise, pad.z);
+    taxi.rotation.set(Math.sin(lift * 3.1) * 0.05 * rise, 0, clamp01(dash * 1.6) * 0.3);
     cores.forEach((c, i) => {
       const bob = Math.sin(t * 1.7 + i * 1.4) * 0.07;
       q.setFromAxisAngle(at.set(0, 1, 0), t * (i % 2 ? 1.1 : -1.1));
@@ -101,8 +128,8 @@ export const cityExtras: ExtrasMaker = ({ props }, mat): Extras => {
     bomb.rotation.y = t * 0.8;
     bomb.position.y = 1.9 + Math.sin(t * 1.3) * 0.12;
   };
-  update(0);
+  update(0, 0);
   rings.computeBoundingSphere();
   rings.boundingSphere!.radius += 1;
-  return { still: [rings], moving: [radar, tree, bomb], update };
+  return { still: [rings], moving: [radar, tree, bomb, taxi], update };
 };

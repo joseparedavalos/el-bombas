@@ -108,8 +108,11 @@ export class Bridges {
     for (const v of this.views) {
       const { t } = v.span;
       if (t < 0) {
-        v.clock = -1;
-        v.root.visible = false;
+        // Retirado en plena partida: se desmonta delante del jugador, de la última losa a la primera.
+        v.clock = v.span.withdrawn ? v.clock - dt * 1.6 : -1;
+        v.root.visible = v.clock > 0;
+        if (v.clock <= 0) v.clock = -1;
+        else this.lay(v);
         continue;
       }
       v.root.visible = true;
@@ -119,9 +122,13 @@ export class Bridges {
         v.clock = t;
       }
       v.clock = v.clock < 0 || t >= v.total ? Math.min(t, v.total) : Math.min(v.clock + dt, v.total);
-      this.place(v.slabs, v.tiles, v);
-      this.place(v.rails, v.sides, v);
+      this.lay(v);
     }
+  }
+
+  private lay(v: View): void {
+    this.place(v.slabs, v.tiles, v);
+    this.place(v.rails, v.sides, v);
   }
 
   private place(mesh: InstancedMesh, pieces: readonly Piece[], v: View): void {

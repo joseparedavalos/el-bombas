@@ -1,4 +1,4 @@
-import type { SectorId } from '../game/level';
+import type { LevelId, SectorId } from '../game/level';
 import { rand } from '../game/math';
 import type { AudioEngine } from './AudioEngine';
 
@@ -9,23 +9,59 @@ const BPM = 124;
 const STEP = 60 / BPM / 4;
 const midi = (n: number): number => 440 * Math.pow(2, (n - 69) / 12);
 
-/** Ocho compases: raíz y acorde (semitonos). La menor, oscuro y con empuje. */
-const CALM = [
+interface Bar {
+  readonly root: number;
+  readonly chord: readonly [number, number, number, number];
+}
+/** Ocho compases por capa y el dibujo del bajo (semitonos; -1 = silencio). */
+interface Theme {
+  readonly calm: readonly Bar[];
+  readonly fury: readonly Bar[];
+  readonly bass: readonly number[];
+  readonly bassFury: readonly number[];
+}
+
+/** La menor, oscuro y con empuje. */
+const CALM: readonly Bar[] = [
   { root: 33, chord: [0, 3, 7, 10] }, { root: 33, chord: [0, 3, 7, 12] },
   { root: 29, chord: [0, 4, 7, 11] }, { root: 31, chord: [0, 4, 7, 9] },
   { root: 33, chord: [0, 3, 7, 10] }, { root: 36, chord: [0, 4, 7, 11] },
   { root: 38, chord: [0, 3, 7, 10] }, { root: 28, chord: [0, 4, 7, 10] },
-] as const;
+];
 /** Frigio: el semitono constante da la tensión del mini-jefe. */
-const FURY = [
+const FURY: readonly Bar[] = [
   { root: 28, chord: [0, 3, 7, 12] }, { root: 28, chord: [0, 3, 7, 10] },
   { root: 29, chord: [0, 4, 7, 11] }, { root: 28, chord: [0, 3, 6, 10] },
   { root: 28, chord: [0, 3, 7, 12] }, { root: 31, chord: [0, 4, 7, 10] },
   { root: 29, chord: [0, 4, 7, 11] }, { root: 34, chord: [0, 4, 7, 10] },
-] as const;
+];
+/** Acordes abiertos que se quedan flotando: arriba no hay suelo. */
+const ORBIT: readonly Bar[] = [
+  { root: 33, chord: [0, 3, 7, 14] }, { root: 33, chord: [0, 5, 7, 14] },
+  { root: 29, chord: [0, 4, 7, 14] }, { root: 29, chord: [0, 4, 6, 11] },
+  { root: 38, chord: [0, 3, 7, 14] }, { root: 38, chord: [0, 3, 9, 12] },
+  { root: 34, chord: [0, 4, 7, 11] }, { root: 28, chord: [0, 5, 7, 10] },
+];
+/** Tritonos sobre un pedal que apenas se mueve: algo muy grande nada debajo. */
+const ABYSS: readonly Bar[] = [
+  { root: 26, chord: [0, 3, 7, 12] }, { root: 26, chord: [0, 3, 6, 12] },
+  { root: 27, chord: [0, 4, 7, 11] }, { root: 26, chord: [0, 3, 6, 9] },
+  { root: 26, chord: [0, 3, 7, 12] }, { root: 32, chord: [0, 4, 7, 10] },
+  { root: 29, chord: [0, 3, 6, 9] }, { root: 33, chord: [0, 4, 7, 10] },
+];
 
-const BASS = [0, -1, 0, 12, -1, 0, -1, 0, 0, -1, 12, 0, -1, 0, 10, 7];
-const BASS_FURY = [0, 0, 12, 0, 1, 0, 12, 0, 0, 0, 12, 0, 1, 0, 3, 1];
+const THEMES: Record<LevelId, Theme> = {
+  ciudad: {
+    calm: CALM, fury: FURY,
+    bass: [0, -1, 0, 12, -1, 0, -1, 0, 0, -1, 12, 0, -1, 0, 10, 7],
+    bassFury: [0, 0, 12, 0, 1, 0, 12, 0, 0, 0, 12, 0, 1, 0, 3, 1],
+  },
+  estacion: {
+    calm: ORBIT, fury: ABYSS,
+    bass: [0, -1, -1, 0, -1, -1, 12, -1, 0, -1, -1, 7, -1, 0, 12, -1],
+    bassFury: [0, 0, -1, 0, 12, -1, 0, 6, 0, 0, -1, 0, 12, -1, 7, 6],
+  },
+};
 const ARP = [0, 2, 1, 3, 2, 0, 3, 1, 0, 2, 1, 3, 2, 3, 1, 2];
 
 /** Acento de cada distrito: tono, timbre y dibujo del arpegio (-1 = silencio). */
@@ -58,6 +94,8 @@ export class Music {
   level: MusicLevel = 0;
   /** Distrito en el que se está; el cambio de tono espera al siguiente compás. */
   place: SectorId = 'plaza';
+  /** Nivel en el que se está: cambia la armonía y el bajo. */
+  stage: LevelId = 'ciudad';
   private accent = ACCENTS.plaza;
   private playing = false;
   private step = 0;
@@ -138,8 +176,9 @@ export class Music {
     const bar = Math.floor(step / 16);
     if (s === 0) this.accent = level === 0 ? ACCENTS.plaza : ACCENTS[this.place];
     const { key, wave, arp, clang } = this.accent;
-    const { chord } = (level === 3 ? FURY : CALM)[bar]!;
-    const root = (level === 3 ? FURY : CALM)[bar]!.root + key;
+    const theme = THEMES[this.stage];
+    const { root: base, chord } = (level === 3 ? theme.fury : theme.calm)[bar]!;
+    const root = base + key;
     const bus = this.bus!;
     const swell = 0.5 + 0.5 * Math.sin((step / 128) * Math.PI * 2);
 
@@ -166,7 +205,7 @@ export class Music {
     }
 
     // Bajo con filtro que se abre a lo largo de la frase.
-    const b = (level === 3 ? BASS_FURY : BASS)[s]!;
+    const b = (level === 3 ? theme.bassFury : theme.bass)[s]!;
     if (level >= 1 && b >= 0 && (level >= 2 || s % 4 === 0)) {
       const f = midi(root + b);
       const cut = level === 3 ? 900 + swell * 900 : 420 + swell * 520;

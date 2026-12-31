@@ -326,6 +326,12 @@ export const turnOf = (wave: number): Turn => {
 export const firstWave = (level: Level): number =>
   1 + LEVELS.slice(0, level.index).reduce((n, l) => n + l.route.length, 0);
 
+/** Cómo se le nombra al jugador: «2-3» es la tercera oleada del nivel 2. */
+export const waveName = (wave: number): string => {
+  const { stage, local } = turnOf(wave);
+  return `${stage}-${local}`;
+};
+
 /** Aspecto de una celda; fuera del mapa no hay nada. */
 export const tileAt = ({ tile }: Level, c: number, r: number): Tile =>
   c < 0 || r < 0 || c >= COLS || r >= ROWS ? Tile.None : tile[r * COLS + c]! as Tile;

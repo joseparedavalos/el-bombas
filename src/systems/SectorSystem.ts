@@ -5,7 +5,7 @@ import { Mask } from '../game/MapGrid';
 import type { Vec2 } from '../game/MapGrid';
 import { clamp, clamp01, rand, TAU } from '../game/math';
 import type { World } from '../game/World';
-import { Mark } from '../gfx/batches';
+import { Beam, Mark } from '../gfx/batches';
 import type { RGB } from '../gfx/batches';
 import { rgb } from '../gfx/color';
 import type { DrawList } from '../gfx/DrawList';
@@ -21,12 +21,16 @@ export interface Span {
   /** Retraso entre una losa y la siguiente. */
   readonly step: number;
   placed: number;
+  /** Se ha retirado en plena partida, a la vista del jugador. */
+  withdrawn: boolean;
 }
 
 const GUIDE: RGB = rgb(0x45f0ff, 1.15);
 /** Separación y número de flechas de la guía en el suelo. */
 const GAP = 1.7;
 const ARROWS = 9;
+/** Radio de la plataforma de embarque. */
+const PAD = 1.5;
 
 /**
  * El viaje por el mapa: qué distrito toca, qué puentes están tendidos y por
@@ -35,7 +39,7 @@ const ARROWS = 9;
 export class SectorSystem {
   /** Estado de los puentes de cada nivel. */
   private readonly all: readonly (readonly Span[])[] = LEVELS.map((l) => l.bridges.map((bridge) => ({
-    bridge, t: -1, placed: 0, step: clamp(1.7 / bridge.cells.length, 0.022, 0.075),
+    bridge, t: -1, placed: 0, step: clamp(1.7 / bridge.cells.length, 0.022, 0.075), withdrawn: false,
   })));
   /** Los del nivel en juego. */
   spans = this.all[0]!;
@@ -45,6 +49,8 @@ export class SectorSystem {
   guiding = false;
   /** Distrito que pisa el jugador, o el último que pisó si va por un puente. */
   current: Sector = this.target;
+  /** Nivel superado: queda irse por `level.exit` o, si no hay nave, esperar a que termine la fiesta. */
+  leaving = false;
 
   /** Metros que quedan andando hasta el destino; negativo si aún no hay por dónde. */
   distance = -1;
@@ -57,6 +63,8 @@ export class SectorSystem {
   private inside = 0;
   private refresh = 0;
   private glow = 0;
+  /** Segundos sobre la plataforma de embarque, o que faltan para dar el nivel por ganado. */
+  private boarding = 0;
 
   constructor(private readonly world: World) {
     this.nav = new NavField(world.grid);
@@ -74,11 +82,12 @@ export class SectorSystem {
       const open = s.bridge.after < local;
       s.t = open ? 1e3 : -1;
       s.placed = open ? s.bridge.cells.length : 0;
+      s.withdrawn = false;
       if (open) for (const c of s.bridge.cells) this.world.grid.set(c, Solid.Empty);
     }
     this.current = this.target = sector;
     this.seen.clear();
-    this.guiding = false;
+    this.guiding = this.leaving = false;
     this.inside = 1;
     this.path.length = 0;
     this.glow = 0;
@@ -86,7 +95,11 @@ export class SectorSystem {
 
   /** Oleada superada: tiende los puentes que toquen y señala el siguiente destino. */
   advance(cleared: number): void {
-    const { local, sector } = turnOf(cleared + 1);
+    const { stage, local, sector } = turnOf(cleared + 1);
+    if (stage !== turnOf(cleared).stage) {
+      this.finish();
+      return;
+    }
     for (const s of this.spans) {
       if (s.t >= 0 || s.bridge.after >= local) continue;
       s.t = 0;
@@ -100,9 +113,53 @@ export class SectorSystem {
     this.world.bus.emit('sector:goal', { sector: this.target, here: this.current === this.target });
   }
 
+  /** Última oleada del nivel: la guía lleva a la nave, si la hay. */
+  private finish(): void {
+    const { level } = this.world.grid;
+    this.leaving = true;
+    this.guiding = level.exit !== null;
+    this.boarding = level.exit ? 0 : WAVES.outro;
+    this.refresh = 0;
+    if (level.exit) this.target = level.exit.sector;
+    this.world.bus.emit('level:clear', { level });
+  }
+
+  /** Retira los puentes: nadie entra ni sale hasta que acabe la pelea. */
+  seal(): void {
+    const { grid, bus } = this.world;
+    for (const s of this.spans) {
+      if (s.t < 0) continue;
+      for (const c of s.bridge.cells) grid.set(c, Solid.Void);
+      s.t = -1;
+      s.placed = 0;
+      s.withdrawn = true;
+    }
+    bus.emit('sector:seal', { sector: this.current });
+  }
+
   /** El jugador ya está dentro del distrito que toca. */
   get arrived(): boolean {
-    return this.current === this.target && this.inside > 0.4;
+    return !this.leaving && this.current === this.target && this.inside > 0.4;
+  }
+
+  /** Punto exacto al que lleva la guía. */
+  get goal(): Vec2 {
+    return (this.leaving && this.world.grid.level.exit) || this.target;
+  }
+
+  /** De camino a la salida, o esperando a que termine el nivel. */
+  private leave(dt: number): void {
+    const { grid: { level }, player: p, bus } = this.world;
+    if (level.exit) {
+      const near = Math.hypot(p.x - level.exit.x, p.z - level.exit.z) < PAD && !p.dashing;
+      this.boarding = near ? this.boarding + dt : 0;
+      if (this.boarding < 0.3) return;
+    } else {
+      this.boarding -= dt;
+      if (this.boarding > 0) return;
+    }
+    this.leaving = this.guiding = false;
+    bus.emit('level:leave', { level });
   }
 
   update(dt: number): void {
@@ -133,6 +190,7 @@ export class SectorSystem {
       }
     }
 
+    if (this.leaving && p.alive) this.leave(dt);
     this.glow = clamp01(this.glow + (this.guiding && !this.arrived ? dt : -dt) * 2.2);
     if (this.glow <= 0) return;
     this.refresh -= dt;
@@ -151,7 +209,8 @@ export class SectorSystem {
   }
 
   private aimNav(): void {
-    const goal = this.world.grid.ground({ x: this.target.x, z: this.target.z }, 0.6);
+    const { x, z } = this.goal;
+    const goal = this.world.grid.ground({ x, z }, 0.6);
     this.nav.update(goal.x, goal.z);
   }
 
@@ -241,6 +300,14 @@ export class SectorSystem {
     if (this.glow <= 0) return;
     const t = this.world.time;
     const p = this.world.player;
+    if (this.leaving) {
+      const { x, z } = this.goal;
+      const beat = 0.8 + 0.2 * Math.sin(t * 5);
+      d.markers.ring(Mark.Pad, x, z, PAD, GUIDE, this.glow * 1.5);
+      d.markers.ring(Mark.Wave, x, z, PAD * (1 + ((t * 0.7) % 1) * 0.7), GUIDE, this.glow * (1 - ((t * 0.7) % 1)) * 0.8);
+      d.beams.line(Beam.Laser, x, 0, z, x, 7, z, 1.5, GUIDE, this.glow * 0.2 * beat);
+      d.glows.add(x, 0.3, z, 2.4, GUIDE, this.glow * 0.35 * beat);
+    }
     for (let i = 0; i < this.path.length; i++) {
       const a = this.path[i]!;
       const b = this.path[i + 1] ?? null;

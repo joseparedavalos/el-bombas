@@ -3,10 +3,11 @@ import type { Object3D } from 'three';
 import { Bomb } from '../entities/Bomb';
 import { POWERS } from '../entities/PowerUp';
 import type { PowerKind } from '../entities/PowerUp';
-import { ROBOTS, isBossKind } from '../game/config';
+import { isBossKind, isLimbKind } from '../game/config';
 import type { RobotKind } from '../game/config';
 import { firstWave } from '../game/level';
 import type { World } from '../game/World';
+import { castOf } from '../systems/WaveSystem';
 import { Beam, Mark, fxTime } from './batches';
 import type { RGB } from './batches';
 import type { DrawList } from './DrawList';
@@ -18,11 +19,16 @@ import type { Stage } from './Stage';
 
 const WHITE: RGB = [1, 1, 1];
 const TIMEOUT = 8000;
+/** Robots que ya están en la GPU: un nivel solo calienta los que estrena. */
+const ready = new Set<RobotKind>();
+/** Modelos iguales que se preparan de antemano; del resto se hacen más si hacen falta. */
+const copiesOf = (kind: RobotKind): number => (isBossKind(kind) || kind === 'stinger' ? 1 : kind === 'vertebra' ? 9 : 4);
 
 /**
- * Dibuja una vez, tras la pantalla de carga, un ejemplar de todo lo que puede
- * aparecer. Así los shaders y las geometrías ya están en la GPU y la primera
- * explosión no provoca un tirón.
+ * Dibuja una vez, tras la pantalla de carga o el telón, un ejemplar de todo lo
+ * que puede aparecer en un nivel. Así los shaders y las geometrías ya están en
+ * la GPU y la primera explosión no provoca un tirón. Deja el mundo en la
+ * última oleada de ese nivel: después hay que ponerlo donde toque.
  */
 export const warmUp = async (stage: Stage, world: World, scenery: Scenery, effects: Effects, draw: DrawList): Promise<void> => {
   const show = new Group();
@@ -33,10 +39,12 @@ export const warmUp = async (stage: Stage, world: World, scenery: Scenery, effec
     show.add(o);
   };
   let slot = 0;
-  for (const kind of Object.keys(ROBOTS) as RobotKind[]) {
-    const copies = isBossKind(kind) ? 1 : 4;
+  for (const kind of castOf(scenery.level)) {
+    if (ready.has(kind)) continue;
+    ready.add(kind);
+    const copies = copiesOf(kind);
     for (let i = 0; i < copies; i++) {
-      const m = acquireRobotModel(kind, i === copies - 1 && !isBossKind(kind));
+      const m = acquireRobotModel(kind, i === copies - 1 && !isBossKind(kind) && !isLimbKind(kind));
       models.push(m);
       add(m.root, slot++);
     }
@@ -49,7 +57,9 @@ export const warmUp = async (stage: Stage, world: World, scenery: Scenery, effec
   stage.scene.add(show);
 
   // En su última oleada, un nivel ya tiene tendidos todos los puentes.
-  world.reset(true, firstWave(scenery.level) + scenery.level.route.length - 2);
+  const { demo } = world;
+  world.demo = true;
+  world.travel(firstWave(scenery.level) + scenery.level.route.length - 2);
   scenery.update(0);
   for (const kind of Object.keys(POWERS) as PowerKind[]) world.powers.spawn(kind, 0, 0);
   stage.rig.mode = 'follow';
@@ -91,4 +101,5 @@ export const warmUp = async (stage: Stage, world: World, scenery: Scenery, effec
   for (const m of models) releaseRobotModel(m);
   for (const b of bombs) b.mat.dispose();
   effects.clear();
+  world.demo = demo;
 };
