@@ -1,7 +1,7 @@
 import { InstancedMesh, Object3D } from 'three';
 import type { BufferGeometry } from 'three';
-import { BLASTS, BOMB, CRATES } from '../game/config';
-import { COLS, Solid } from '../game/level';
+import { BLASTS, BOMB, CELL, CRATES } from '../game/config';
+import { COLS, Flow, HALF_D, HALF_W, Solid } from '../game/level';
 import type { Level, Sector } from '../game/level';
 import type { Vec2 } from '../game/MapGrid';
 import { chance, clamp, pick, shuffle } from '../game/math';
@@ -37,10 +37,14 @@ const seen = (dx: number, dz: number): boolean => dz > -NORTH && dz < SOUTH && M
 
 /**
  * Celdas de un distrito donde puede haber una caja: las que tienen suelo por
- * los ocho lados. Así ningún paso ni borde queda nunca bloqueado.
+ * los ocho lados. Así ningún paso ni borde queda nunca bloqueado. Tampoco las
+ * hay sobre las cintas ni delante de la salida.
  */
-const slotsOf = ({ ground }: Level, s: Sector): number[] =>
+const slotsOf = ({ ground, flow, exit }: Level, s: Sector): number[] =>
   s.floor.filter((i) => {
+    if (flow[i] !== Flow.None) return false;
+    const c = i % COLS;
+    if (exit && Math.hypot((c + 0.5) * CELL - HALF_W - exit.x, (Math.floor(i / COLS) + 0.5) * CELL - HALF_D - exit.z) < 3.4) return false;
     for (let dr = -1; dr <= 1; dr++) {
       for (let dc = -1; dc <= 1; dc++) if (ground[i + dr * COLS + dc] !== Solid.Empty) return false;
     }

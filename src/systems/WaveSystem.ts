@@ -6,13 +6,17 @@ import type { World } from '../game/World';
 import { ScoreSystem } from './ScoreSystem';
 
 interface Unit {
-  kind: MinionKind;
+  kind: Recruit;
   elite: boolean;
 }
 
-const LETTER: Record<string, MinionKind> = {
+/** Los que llegan por el portal; un fragmento solo sale de un Divisor. */
+type Recruit = Exclude<MinionKind, 'shard'>;
+
+const LETTER: Record<string, Recruit> = {
   d: 'drone', k: 'kamikaze', s: 'sniper', t: 'tank',
   h: 'hound', p: 'spider', c: 'cyborg', m: 'medic', g: 'ghost', u: 'turret',
+  v: 'splitter', b: 'bomber', l: 'drill', e: 'tesla', a: 'aegis', i: 'magnet',
 };
 
 /**
@@ -26,20 +30,28 @@ const SCRIPT: Record<number, readonly string[]> = {
   5: ['gg', 'ssd', 'hhkk', 'gtc'],
   7: ['mcc', 'hhhd', 'uss', 'mtkk'],
   8: ['ucc', 'gghh', 'Tmk', 'Ddddss'],
+  // Nivel 2: la estación tiene sus propias máquinas.
+  10: ['vv', 'bdd', 'vbh', 'vvbc'],
+  11: ['ll', 'ee', 'lkkk', 'eelv'],
+  13: ['acc', 'bbg', 'ass', 'avvb'],
+  14: ['ihh', 'lli', 'Vaee', 'iBbv'],
 };
 
 const BOSSES: readonly { kind: BossKind; escort: readonly string[] }[] = [
   { kind: 'colossus', escort: ['dd'] },
   { kind: 'hydra', escort: ['hh', 'sk'] },
   { kind: 'mothership', escort: ['dd', 'cc'] },
+  { kind: 'titan', escort: ['dd', 'll'] },
+  { kind: 'leviathan', escort: ['dd', 'kk'] },
 ];
 
-const COST: Record<MinionKind, number> = {
+const COST: Record<Recruit, number> = {
   drone: 1, kamikaze: 2, hound: 2, sniper: 3, spider: 3, cyborg: 3, ghost: 3, medic: 3, turret: 4, tank: 4,
+  tesla: 2, splitter: 3, bomber: 3, drill: 3, aegis: 4, magnet: 4,
 };
 
 /** Cuántos de cada tipo pueden venir en una oleada: demasiados tiradores o muros a la vez no son difíciles, son injustos. */
-const LIMIT: Partial<Record<MinionKind, (wave: number) => number>> = {
+const LIMIT: Partial<Record<Recruit, (wave: number) => number>> = {
   sniper: (w) => 2 + w / 5,
   tank: (w) => 1 + w / 4,
   spider: (w) => 2 + w / 7,
@@ -47,23 +59,33 @@ const LIMIT: Partial<Record<MinionKind, (wave: number) => number>> = {
   ghost: (w) => 2 + w / 6,
   medic: (w) => 1 + w / 9,
   turret: (w) => 1 + w / 9,
+  splitter: (w) => 3 + w / 6,
+  bomber: (w) => 2 + w / 8,
+  drill: (w) => 2 + w / 8,
+  tesla: (w) => (w < 20 ? 2 : 4),
+  aegis: (w) => 1 + w / 14,
+  magnet: (w) => 1 + w / 14,
 };
 
 /** Lo que más se ve en cada distrito cuando se acaba el guion. */
-const LOCALS: Record<SectorId, readonly MinionKind[]> = {
+const LOCALS: Record<SectorId, readonly Recruit[]> = {
   plaza: ['drone', 'hound', 'cyborg'],
   neon: ['cyborg', 'ghost', 'kamikaze'],
   helipuerto: ['drone', 'sniper', 'turret'],
   fundicion: ['tank', 'spider', 'kamikaze'],
   muelles: ['ghost', 'sniper', 'hound'],
   jardin: ['medic', 'hound', 'spider'],
-  hangar: ['drone', 'hound', 'cyborg'],
-  montaje: ['cyborg', 'tank', 'kamikaze'],
-  solar: ['sniper', 'hound', 'turret'],
-  criolab: ['ghost', 'spider', 'medic'],
-  nucleo: ['tank', 'ghost', 'spider'],
+  hangar: ['splitter', 'bomber', 'drone'],
+  montaje: ['drill', 'splitter', 'tesla'],
+  solar: ['tesla', 'sniper', 'bomber'],
+  criolab: ['aegis', 'ghost', 'bomber'],
+  nucleo: ['magnet', 'aegis', 'drill'],
 };
-const EVERYONE = Object.keys(COST) as MinionKind[];
+const EVERYONE = Object.keys(COST) as Recruit[];
+/** Las máquinas de la estación no bajan a la ciudad hasta que se las ha visto arriba. */
+const ORBITAL: readonly Recruit[] = ['splitter', 'bomber', 'drill', 'tesla', 'aegis', 'magnet'];
+const VETERANS = EVERYONE.filter((k) => !ORBITAL.includes(k));
+const ORBITAL_FROM = 10;
 
 /**
  * Oleadas progresivas: guion inicial, presupuesto creciente después y un
@@ -97,7 +119,7 @@ export class WaveSystem {
 
   /** Robots que faltan por destruir en la oleada, presentes o por llegar. */
   get remaining(): number {
-    return this.groups.reduce((n, g) => n + g.length, this.world.robots.list.length);
+    return this.groups.reduce((n, g) => n + g.length, this.world.robots.count);
   }
 
   update(dt: number): void {
@@ -115,7 +137,7 @@ export class WaveSystem {
       this.nextGroup -= dt;
       const next = this.groups[0];
       if (next) {
-        const calm = robots.list.length <= (robots.boss ? 0 : 1);
+        const calm = robots.count <= (robots.boss ? 0 : 1);
         if ((this.nextGroup <= 0 || calm) && robots.room >= next.length) {
           this.groups.shift();
           this.enter(next);
@@ -153,10 +175,11 @@ export class WaveSystem {
     const { wave } = this;
     const eliteChance = Math.min(0.4, 0.05 * Math.max(0, wave - 5));
     const locals = LOCALS[this.world.sectors.target.id];
-    const count = new Map<MinionKind, number>();
+    const everyone = wave < ORBITAL_FROM ? VETERANS : EVERYONE;
+    const count = new Map<Recruit, number>();
     const units: Unit[] = [];
     while (points > 0) {
-      let kind = chance(0.5) ? pick(locals) : pick(EVERYONE);
+      let kind = chance(0.5) ? pick(locals) : pick(everyone);
       const n = count.get(kind) ?? 0;
       if (n >= (LIMIT[kind]?.(wave) ?? Infinity)) kind = chance(0.6) ? 'drone' : 'kamikaze';
       count.set(kind, (count.get(kind) ?? 0) + 1);
@@ -197,4 +220,4 @@ export class WaveSystem {
 }
 
 const parse = (text: string): Unit[] =>
-  [...text].map((c) => ({ kind: LETTER[c.toLowerCase()] as MinionKind, elite: c !== c.toLowerCase() }));
+  [...text].map((c) => ({ kind: LETTER[c.toLowerCase()] as Recruit, elite: c !== c.toLowerCase() }));

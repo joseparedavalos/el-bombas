@@ -1,4 +1,4 @@
-import { ELITE, ROBOTS, WAVES, isBossKind } from '../../game/config';
+import { ELITE, ROBOTS, WAVES, isBossKind, isLimbKind } from '../../game/config';
 import type { RobotKind, RobotStats } from '../../game/config';
 import { HALF_D, HALF_W, Solid } from '../../game/level';
 import { Mask } from '../../game/MapGrid';
@@ -26,6 +26,8 @@ const OVERBOARD = 1.6;
 export abstract class Robot implements Vec2 {
   readonly model: RobotModel;
   readonly boss: boolean;
+  /** Pieza del cuerpo de un jefe: no cuenta como enemigo suelto. */
+  readonly part: boolean;
   readonly radius: number;
   readonly height: number;
   readonly maxHp: number;
@@ -44,9 +46,15 @@ export abstract class Robot implements Vec2 {
   attached = 0;
   /** Altura del centro del cuerpo: punto de impacto de la mira y las bombas. */
   midY: number;
+  /** Radio de la cúpula que lo rodea y que para lo que llegue de fuera; 0 = no lleva. */
+  dome = 0;
+  /** Radio en el que atrae las bombas que pasan volando; 0 = no atrae. */
+  lure = 0;
 
   protected readonly steer: Vec2 = { x: 0, z: 0 };
   protected flash = 0;
+  /** Altura a la que está el cuerpo respecto al suelo; negativa = enterrado. */
+  protected elevation = 0;
   protected readonly flying: boolean = false;
   protected readonly heavy: boolean = false;
   /** Pasa por encima de cajas y barriles sin romperlos. */
@@ -75,6 +83,7 @@ export abstract class Robot implements Vec2 {
   ) {
     const s: RobotStats = ROBOTS[kind];
     this.boss = isBossKind(kind);
+    this.part = isLimbKind(kind);
     const scale = elite ? ELITE.scale : 1;
     this.radius = s.radius * scale;
     this.height = s.height * scale;
@@ -90,13 +99,28 @@ export abstract class Robot implements Vec2 {
     this.heading = this.toPlayer();
   }
 
+  /** Está en la pelea, se le pueda alcanzar o no: sus ataques siguen adelante. */
+  get able(): boolean {
+    return this.alive && this.spawnIn <= 0 && this.plunge === 0;
+  }
+
   /** ¿Se le puede apuntar, pegar y herir? */
   get active(): boolean {
-    return this.alive && this.spawnIn <= 0 && this.plunge === 0;
+    return this.able;
+  }
+
+  /** Tiene los pies en el suelo. */
+  get grounded(): boolean {
+    return !this.flying && !this.airborne;
   }
 
   /** Camuflado: la mira no lo fija sola. */
   get hidden(): boolean {
+    return false;
+  }
+
+  /** Acorazado: mejor apuntar a otra cosa mientras la haya. */
+  get tough(): boolean {
     return false;
   }
 
@@ -108,10 +132,16 @@ export abstract class Robot implements Vec2 {
   protected abstract think(dt: number): void;
   protected abstract pose(dt: number): void;
 
-  /** ¿Detiene el escudo esta explosión? Solo lo redefine el Blindado. */
-  blocks(_blast: Blast): boolean {
-    return false;
+  /** Parte del daño de una explosión que atraviesa su blindaje. `host` = la bomba la llevaba pegada. */
+  guard(_blast: Blast, _host: boolean): number {
+    return 1;
   }
+
+  /** Una explosión le alcanza donde no se le puede herir (bajo tierra…). */
+  disturb(_blast: Blast): void {}
+
+  /** Lo que encaja su cúpula. */
+  absorb(_amount: number): void {}
 
   /** Lo que ocurre al morir (el Kamikaze estalla…). */
   protected onDeath(_depth: number, _chain: number): void {}
@@ -137,7 +167,10 @@ export abstract class Robot implements Vec2 {
       return;
     }
     this.think(dt);
-    if (!this.alive) return;
+    if (this.alive) this.move(dt);
+  }
+
+  protected move(dt: number): void {
     this.knockX = damp(this.knockX, 0, DRAG, dt);
     this.knockZ = damp(this.knockZ, 0, DRAG, dt);
     this.x += (this.vx + this.knockX) * dt;
@@ -202,12 +235,12 @@ export abstract class Robot implements Vec2 {
   }
 
   get weight(): number {
-    return this.boss ? 30 : this.heavy ? 6 : 1;
+    return this.boss || this.part ? 30 : this.heavy ? 6 : 1;
   }
 
   /** Devuelve true si el golpe lo destruye. */
   damage(amount: number, fromX: number, fromZ: number, depth: number, chain: number, blocked: boolean): boolean {
-    if (!this.active) return false;
+    if (!this.able) return false;
     this.hp -= amount;
     this.barTime = 2.6;
     if (!blocked) {
@@ -320,7 +353,7 @@ export abstract class Robot implements Vec2 {
 
   animate(dt: number): void {
     const root = this.model.root;
-    root.position.set(this.x, this.drop, this.z);
+    root.position.set(this.x, this.drop + this.elevation, this.z);
     root.rotation.set(this.plunge * 2.6, this.heading, this.plunge * 1.7);
     const base = this.elite ? ELITE.scale : 1;
     if (this.spawnIn > 0) {
@@ -352,15 +385,21 @@ export abstract class Robot implements Vec2 {
       d.beams.line(0, this.x, 0, this.z, this.x, 5 + 3 * k, this.z, r * 0.6 * (1 - k * 0.5), this.tint, 0.12 + 0.4 * k);
       return;
     }
+    // Bajo tierra solo deja ver lo que él mismo quiera enseñar.
+    if (!this.active) {
+      this.drawExtra(d);
+      return;
+    }
     if (!this.world.grid.hollow(this.x, this.z)) {
-      d.stains.shadow(this.x, this.z, this.radius * 1.55, this.hidden ? 0.16 : this.flying ? 0.45 : 0.6);
+      const a = this.hidden ? 0.16 : this.flying ? 0.45 : 0.6;
+      d.stains.shadow(this.x, this.z, this.radius * 1.55, a / (1 + Math.max(0, this.elevation) * 0.35));
     }
     if (this.elite) {
       d.markers.ring(Mark.Aura, this.x, this.z, this.radius + 0.5, GOLD, 0.95);
     }
     if (!this.boss && !this.hidden && (this.barTime > 0 || (this.elite && this.hp < this.maxHp))) {
       const a = this.elite ? 1 : Math.min(1, this.barTime * 2);
-      d.bars.add(this.x, this.height + 0.55, this.z, 0.42 + this.radius * 0.4, clamp01(this.hp / this.maxHp), this.hpLag, this.tint, a);
+      d.bars.add(this.x, this.elevation + this.height + 0.55, this.z, 0.42 + this.radius * 0.4, clamp01(this.hp / this.maxHp), this.hpLag, this.tint, a);
     }
     this.drawExtra(d);
   }

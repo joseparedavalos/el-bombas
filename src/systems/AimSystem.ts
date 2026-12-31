@@ -148,6 +148,7 @@ export class AimSystem {
       if (d > PLAYER.range) continue;
       let score = d;
       if (r === this.lock) score -= 1.3;
+      if (r.tough) score += 5;
       if (this.world.grid.raycast(p.x, p.z, r.x, r.z, Mask.Leap, 2.4) < 1) score += 9;
       if (this.world.bombs.promisedDamage(r) >= r.hp) score += 7;
       if (score < bestScore) {

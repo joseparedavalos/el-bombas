@@ -15,9 +15,14 @@ export abstract class Boss extends Robot {
     this.title = BOSS_NAMES[kind];
   }
 
+  /** Vida que le queda, de 0 a 1: lo que enseña su barra. */
+  get vitality(): number {
+    return Math.max(0, this.hp / this.maxHp);
+  }
+
   /** Por debajo de media vida ataca más rápido y con patrones ampliados. */
   protected get enraged(): boolean {
-    if (!this.furious && this.hp < this.maxHp * 0.5) {
+    if (!this.furious && this.vitality < 0.5) {
       this.furious = true;
       this.world.bus.emit('robot:alert', { robot: this, kind: 'charge' });
     }
@@ -25,7 +30,7 @@ export abstract class Boss extends Robot {
   }
 
   protected summon(kind: 'drone' | 'kamikaze', count: number): void {
-    const free = Math.max(0, 9 - this.world.robots.list.length);
+    const free = Math.max(0, 9 - this.world.robots.count);
     const n = Math.min(count, free);
     if (n === 0) return;
     this.world.bus.emit('robot:alert', { robot: this, kind: 'summon' });

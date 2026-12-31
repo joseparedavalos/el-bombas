@@ -12,6 +12,8 @@ const DIRS = 16;
 const SAFE: Record<Robot['kind'], number> = {
   drone: 2.8, kamikaze: 4.6, sniper: 3.6, tank: 4.4, hound: 4, spider: 3.4, cyborg: 3.8, medic: 1.6, ghost: 4,
   turret: 3, colossus: 5.6, hydra: 5.2, mothership: 4.4,
+  splitter: 3.8, shard: 2.4, bomber: 3.2, drill: 3.2, tesla: 2.6, aegis: 3.9, magnet: 3.8, titan: 5.6, leviathan: 4.2,
+  vertebra: 2.4, stinger: 2,
 };
 
 /**
@@ -84,6 +86,8 @@ export class Autopilot {
       if (grid.raycast(x, z, x + Math.sin(a) * 1.3, z + Math.cos(a) * 1.3, Mask.Walk) < 1) c += 1.3;
     }
     for (const r of world.robots.list) {
+      // El cuerpo de un jefe solo estorba si está a la altura de la pista.
+      if (r.part && (!r.active || r.midY > 2.8)) continue;
       const gap = SAFE[r.kind] - (Math.hypot(r.x - x, r.z - z) - r.radius);
       if (gap > 0) c += gap * 2.4;
     }

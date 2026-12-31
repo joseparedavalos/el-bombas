@@ -21,8 +21,6 @@ export class Spider extends Robot {
   private side = chance(0.5) ? 1 : -1;
   private turn = rand(1.5, 3);
   private stride = rand(0, 6);
-  /** Altura de lo que tiene debajo. */
-  private lift = 0;
   private squat = 0;
 
   constructor(world: World, x: number, z: number, elite: boolean, hpScale: number) {
@@ -57,8 +55,8 @@ export class Spider extends Robot {
       }
     }
     this.stride += Math.hypot(this.vx, this.vz) * dt * 4.2;
-    this.lift = damp(this.lift, grid.topAt(this.x, this.z), 11, dt);
-    this.midY = this.height * 0.6 + this.lift;
+    this.elevation = damp(this.elevation, grid.topAt(this.x, this.z), 11, dt);
+    this.midY = this.height * 0.6 + this.elevation;
   }
 
   /** Lanza la mina delante del jugador si corre, o a sus pies si está quieto. */
@@ -68,12 +66,12 @@ export class Spider extends Robot {
     const a = v > 1.5 ? Math.atan2(p.vx, p.vz) + rand(-0.5, 0.5) : rand(0, 6.28);
     const d = v > 1.5 ? rand(2.2, 3.6) : rand(0.5, 1.3);
     const from = { x: this.x + Math.sin(this.heading) * 0.3, y: this.midY + 0.5, z: this.z + Math.cos(this.heading) * 0.3 };
-    if (mines.toss(this, from, p.x + Math.sin(a) * d, p.z + Math.cos(a) * d)) this.alert('lay');
+    if (mines.toss('mine', this, from, p.x + Math.sin(a) * d, p.z + Math.cos(a) * d)) this.alert('lay');
   }
 
   protected override onRecall(): void {
     this.state = 'roam';
-    this.lift = 0;
+    this.elevation = 0;
   }
 
   protected pose(dt: number): void {
@@ -85,14 +83,14 @@ export class Spider extends Robot {
     // Dos trípodes alternos: mientras uno apoya, el otro avanza en el aire.
     if (legA) {
       legA.rotation.y = s * 0.2 * run;
-      legA.position.y = this.lift + Math.max(0, c) * 0.13 * run;
+      legA.position.y = Math.max(0, c) * 0.13 * run;
     }
     if (legB) {
       legB.rotation.y = -s * 0.2 * run;
-      legB.position.y = this.lift + Math.max(0, -c) * 0.13 * run;
+      legB.position.y = Math.max(0, -c) * 0.13 * run;
     }
     const b = this.model.body;
-    b.position.y = this.lift + Math.sin(this.age * 3) * 0.02 - this.squat * 0.16 + Math.abs(s) * 0.03 * run;
+    b.position.y = Math.sin(this.age * 3) * 0.02 - this.squat * 0.16 + Math.abs(s) * 0.03 * run;
     b.rotation.x = -this.squat * 0.32;
     this.model.mat.glow = 1 + this.squat * 1.7;
   }

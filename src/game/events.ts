@@ -8,7 +8,8 @@ import type { Bridge, Sector } from './level';
 /** Lo que un robot anuncia antes o durante sus ataques. */
 export type AlertKind =
   | 'aim' | 'lock' | 'shoot' | 'arm' | 'tick' | 'windup' | 'slam' | 'charge' | 'stun' | 'mortar' | 'burst' | 'summon'
-  | 'crouch' | 'leap' | 'dodge' | 'lay' | 'heal' | 'cloak' | 'reveal' | 'slash' | 'beam';
+  | 'crouch' | 'leap' | 'dodge' | 'lay' | 'heal' | 'cloak' | 'reveal' | 'slash' | 'beam'
+  | 'roll' | 'split' | 'dig' | 'erupt' | 'spark' | 'arc' | 'dome' | 'shatter' | 'pull' | 'dive' | 'breach' | 'roar' | 'bare';
 
 /**
  * La simulación solo emite hechos; efectos, audio, puntuación e interfaz
@@ -26,6 +27,11 @@ export interface GameEvents {
   'chain:step': { count: number; x: number; z: number };
   'chain:end': { count: number; kills: number; x: number; z: number };
   'overload': { count: number; robot: Robot };
+  /** Un Imán le tuerce el vuelo. */
+  'bomb:lure': { bomb: Bomb; robot: Robot };
+  /** Una cúpula para la bomba, o encaja una explosión. */
+  'dome:stop': { robot: Robot; x: number; y: number; z: number };
+  'dome:hit': { robot: Robot };
 
   'robot:spawn': { robot: Robot };
   'robot:hit': { robot: Robot; amount: number; blocked: boolean };
@@ -34,6 +40,8 @@ export interface GameEvents {
   'robot:alert': { robot: Robot; kind: AlertKind };
   'mine:arm': { x: number; z: number };
   'mine:tick': { x: number; z: number };
+  /** Un meteoro viene de camino. */
+  'meteor:fall': { x: number; z: number; time: number };
 
   'crate:break': { x: number; z: number; barrel: boolean };
   'crate:land': { x: number; z: number };

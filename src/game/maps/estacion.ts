@@ -50,7 +50,7 @@ export const estacion: LevelPlan = {
       ],
     },
     {
-      id: 'solar', name: 'CAMPO SOLAR', color: 0x4f8cff, at: [58, 27],
+      id: 'solar', name: 'CAMPO SOLAR', color: 0x4f8cff, at: [58, 27], storm: true,
       plan: [
         '    ...........    ',
         '  ...............  ',
@@ -96,7 +96,7 @@ export const estacion: LevelPlan = {
         '....~~~~~~..~~~~~~....',
         '......................',
         '......................',
-        '  ..................  ',
+        ' .................... ',
       ],
     },
     {

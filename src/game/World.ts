@@ -2,9 +2,11 @@ import { Group } from 'three';
 import { Player } from '../entities/Player';
 import type { DrawList } from '../gfx/DrawList';
 import { AimSystem } from '../systems/AimSystem';
+import { BeltSystem } from '../systems/BeltSystem';
 import { BombSystem } from '../systems/BombSystem';
 import { CrateSystem } from '../systems/CrateSystem';
 import { HazardSystem } from '../systems/HazardSystem';
+import { MeteorSystem } from '../systems/MeteorSystem';
 import { MineSystem } from '../systems/MineSystem';
 import { NavField } from '../systems/NavField';
 import { PowerUpSystem } from '../systems/PowerUpSystem';
@@ -39,6 +41,8 @@ export class World {
   readonly mines = new MineSystem(this);
   readonly powers = new PowerUpSystem(this);
   readonly crates = new CrateSystem(this);
+  readonly belts = new BeltSystem(this);
+  readonly meteors = new MeteorSystem(this);
   readonly waves = new WaveSystem(this);
   readonly score = new ScoreSystem(this);
 
@@ -82,8 +86,10 @@ export class World {
       if (intent.detonate) this.bombs.detonateAll();
     }
     this.robots.update(dt);
+    this.belts.update(dt);
     this.bombs.update(dt);
     this.shots.update(dt);
+    this.meteors.update(dt);
     this.hazards.update(dt);
     this.mines.update(dt);
     this.crates.update(dt);

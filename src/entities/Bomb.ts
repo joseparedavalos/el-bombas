@@ -38,6 +38,8 @@ export class Bomb {
   flightTime = 1;
   arc = 0;
   target: Robot | null = null;
+  /** Un Imán ya le ha torcido el vuelo. */
+  lured = false;
 
   // --- adhesión: desplazamiento en el sistema local del robot
   host: Robot | null = null;
@@ -76,6 +78,7 @@ export class Bomb {
     this.flight = 0;
     this.host = null;
     this.target = null;
+    this.lured = false;
     this.cell = -1;
     this.triggerAt = -1;
     this.depth = 0;

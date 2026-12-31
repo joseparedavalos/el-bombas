@@ -11,6 +11,11 @@ import {
   cyborgLeg, cyborgTorso, ghostArm, ghostHull, houndFront, houndHull, houndRear, houndTail, medicHull, medicRing,
   spiderHull, spiderLegsA, spiderLegsB, turretBase, turretHead,
 } from './cyber';
+import {
+  aegisLeg, aegisRing, aegisTorso, bomberArm, bomberLeg, bomberLoad, bomberTorso, drillCone, drillHull, leviathanHead,
+  leviathanHood, leviathanJaw, magnetLeg, magnetTorso, shardHull, splitterHull, stingerHull, teslaHull, teslaRing,
+  vertebraHull,
+} from './orbital';
 import { ROBOT_SHADES, castShade, sewShade } from './shades';
 
 type Draw = (k: Kit) => void;
@@ -172,39 +177,61 @@ const tankTorso: Draw = (k) => {
 // -------------------------------------------------------------------- COLOSO
 
 const LAVA = ROBOTS.colossus.color;
-const colossusLeg: Draw = (k) => {
+/** El Coloso y el Titán comparten cuerpo; cambian la pintura y la luz. */
+interface Livery {
+  readonly light: number;
+  readonly eye: number;
+  readonly plate: number;
+  readonly dark: number;
+  readonly trim: number;
+}
+const FURNACE: Livery = { light: LAVA, eye: 0xffd060, plate: 0xb8441a, dark: 0x96381a, trim: PAL.yellow };
+const FROST: Livery = { light: ROBOTS.titan.color, eye: 0xd8f6ff, plate: 0x3c5c9a, dark: 0x2f4a80, trim: 0xe6eef8 };
+
+const colossusLeg = (c: Livery): Draw => (k) => {
   k.box(0.7, 0.62, 0.8, { ...GUN, at: [0, -0.2, 0], bevel: 0.1 });
-  k.box(0.78, 0.4, 0.3, { color: 0xa33d18, metal: 0.45, rough: 0.42, at: [0, -0.25, 0.36], bevel: 0.08 });
+  k.box(0.78, 0.4, 0.3, { color: c.dark, metal: 0.45, rough: 0.42, at: [0, -0.25, 0.36], bevel: 0.08 });
   k.box(0.96, 0.4, 1.36, { ...BLACK, at: [0, -0.78, 0.1], bevel: 0.12 });
-  k.box(0.98, 0.12, 0.4, { color: PAL.yellow, metal: 0.3, rough: 0.5, at: [0, -0.68, 0.62], bevel: 0.03 });
+  k.box(0.98, 0.12, 0.4, { color: c.trim, metal: 0.3, rough: 0.5, at: [0, -0.68, 0.62], bevel: 0.03 });
 };
-const colossusTorso: Draw = (k) => {
-  const plate = { color: 0xb8441a, metal: 0.48, rough: 0.38 } as const;
+const colossusTorso = (c: Livery): Draw => (k) => {
+  const plate = { color: c.plate, metal: 0.48, rough: 0.38 } as const;
   k.box(1.25, 0.4, 0.95, { ...BLACK, at: [0, 0.05, 0], bevel: 0.1 });
   k.box(2.1, 1.15, 1.4, { ...plate, at: [0, 0.8, -0.05], bevel: 0.24, taper: 1.14 });
   k.box(1.3, 0.8, 0.16, { ...GUN, at: [0, 0.82, 0.68], bevel: 0.08 });
   k.cyl(0.4, 0.4, 0.14, 24, { ...BLACK, at: [0, 0.84, 0.76], rot: [Math.PI / 2, 0, 0] });
-  k.cyl(0.29, 0.29, 0.1, 24, { color: LAVA, glow: 2.8, at: [0, 0.84, 0.82], rot: [Math.PI / 2, 0, 0] });
+  k.cyl(0.29, 0.29, 0.1, 24, { color: c.light, glow: 2.8, at: [0, 0.84, 0.82], rot: [Math.PI / 2, 0, 0] });
   k.radial(3, () => k.box(0.07, 0.5, 0.05, { ...BLACK, at: [0, 0, 0], bevel: 0.01 }));
   k.mirrorX(() => {
-    for (let i = 0; i < 3; i++) k.box(0.34, 0.06, 0.05, { color: LAVA, glow: 2.2, at: [0.62, 0.6 + i * 0.2, 0.77], bevel: 0.01, rot: [0, 0.18, 0.28] });
+    for (let i = 0; i < 3; i++) k.box(0.34, 0.06, 0.05, { color: c.light, glow: 2.2, at: [0.62, 0.6 + i * 0.2, 0.77], bevel: 0.01, rot: [0, 0.18, 0.28] });
     k.box(0.8, 0.5, 1.1, { ...plate, at: [1.24, 1.25, -0.05], bevel: 0.16, rot: [0, 0, -0.16] });
-    k.box(0.84, 0.12, 0.72, { color: PAL.yellow, metal: 0.3, rough: 0.5, at: [1.26, 1.38, -0.05], bevel: 0.03, rot: [0, 0, -0.16] });
+    k.box(0.84, 0.12, 0.72, { color: c.trim, metal: 0.3, rough: 0.5, at: [1.26, 1.38, -0.05], bevel: 0.03, rot: [0, 0, -0.16] });
     for (const z of [-0.5, -0.78]) {
       k.cyl(0.13, 0.13, 0.8, 12, { ...GUN, at: [0.55, 1.6, z], rot: [-0.2, 0, 0] });
-      k.cyl(0.1, 0.1, 0.05, 12, { color: LAVA, glow: 3, at: [0.55, 2.0, z - 0.08], rot: [-0.2, 0, 0] });
+      k.cyl(0.1, 0.1, 0.05, 12, { color: c.light, glow: 3, at: [0.55, 2.0, z - 0.08], rot: [-0.2, 0, 0] });
     }
   });
   k.box(0.66, 0.42, 0.6, { ...BLACK, at: [0, 1.55, 0.32], bevel: 0.1, taper: 0.8 });
-  k.box(0.46, 0.1, 0.08, { color: 0xffd060, glow: 4.4, at: [0, 1.57, 0.63], bevel: 0.02 });
+  k.box(0.46, 0.1, 0.08, { color: c.eye, glow: 4.4, at: [0, 1.57, 0.63], bevel: 0.02 });
   k.mirrorX(() => k.prism([[0, 0], [0.12, 0], [0.34, 0.5]], 0.1, { ...STEEL, at: [0.24, 1.68, 0.3] }));
 };
-const colossusArm: Draw = (k) => {
+const colossusArm = (c: Livery): Draw => (k) => {
   k.ball(0.36, { ...BLACK, seg: 14, rings: 9 });
   k.box(0.44, 0.7, 0.46, { ...GUN, at: [0.12, -0.4, 0.1], bevel: 0.08 });
-  k.box(0.82, 0.92, 0.88, { color: 0x8f3515, metal: 0.5, rough: 0.4, at: [0.18, -0.98, 0.42], bevel: 0.16 });
-  k.box(0.86, 0.2, 0.92, { color: PAL.yellow, metal: 0.3, rough: 0.5, at: [0.18, -0.72, 0.42], bevel: 0.04 });
-  for (let i = -1; i <= 1; i++) k.box(0.18, 0.3, 0.12, { color: LAVA, glow: 2.4, at: [0.18 + i * 0.25, -1.08, 0.86], bevel: 0.04 });
+  k.box(0.82, 0.92, 0.88, { color: c.dark, metal: 0.5, rough: 0.4, at: [0.18, -0.98, 0.42], bevel: 0.16 });
+  k.box(0.86, 0.2, 0.92, { color: c.trim, metal: 0.3, rough: 0.5, at: [0.18, -0.72, 0.42], bevel: 0.04 });
+  for (let i = -1; i <= 1; i++) k.box(0.18, 0.3, 0.12, { color: c.light, glow: 2.4, at: [0.18 + i * 0.25, -1.08, 0.86], bevel: 0.04 });
+};
+/** Lo que el Titán lleva de más: el proyector de su cúpula y una corona de antenas. */
+const titanTorso: Draw = (k) => {
+  colossusTorso(FROST)(k);
+  k.cyl(0.46, 0.56, 0.18, 6, { ...BLACK, at: [0, 1.5, -0.42] });
+  k.ball(0.36, { color: FROST.light, glow: 2.4, at: [0, 1.62, -0.42], seg: 16, rings: 8, scale: [1, 0.62, 1] });
+  k.radial(6, () => k.box(0.2, 0.1, 0.14, { color: FROST.trim, metal: 0.3, rough: 0.35, at: [0, 0, 0.5], bevel: 0.03 }));
+  k.mirrorX(() => {
+    k.limb([1.2, 1.5, -0.3], [1.46, 2.1, -0.52], 0.14, { ...STEEL, bevel: 0.03, taper: 0.4 });
+    k.ball(0.11, { color: FROST.light, glow: 3.4, at: [1.47, 2.14, -0.53], seg: 10, rings: 7 });
+  });
 };
 
 // --------------------------------------------------------------------- HIDRA
@@ -318,6 +345,9 @@ const makeShield = (): ShieldMesh => {
 const MODEL_SCALE: Record<RobotKind, number> = {
   drone: 1, kamikaze: 1.08, sniper: 1.24, tank: 1, hound: 1.18, spider: 1.05, cyborg: 1.14, medic: 1.15, ghost: 1.14,
   turret: 1.1, colossus: 1, hydra: 1.2, mothership: 1,
+  // El Divisor y su fragmento ruedan: su tamaño lo fija la simulación.
+  splitter: 1, shard: 1, bomber: 1.1, drill: 1.1, tesla: 1.05, aegis: 1.12, magnet: 1.14, titan: 1, leviathan: 1.06,
+  vertebra: 1.04, stinger: 1.04,
 };
 
 const build = (kind: RobotKind): RobotModel => {
@@ -394,12 +424,62 @@ const build = (kind: RobotKind): RobotModel => {
       add('hull', 'turretBase', turretBase, [0, 0, 0], frame, [0, 0.4, 0.4]);
       add('turret', 'turretHead', turretHead, [0, 0.98, 0]);
       break;
+    case 'splitter':
+      add('hull', 'splitterHull', splitterHull);
+      break;
+    case 'shard':
+      add('hull', 'shardHull', shardHull);
+      break;
+    case 'bomber':
+      add('legL', 'bomberLeg', bomberLeg, [0.18, 0.675, 0], frame, [-0.7, -0.1, 0.4]);
+      add('legR', 'bomberLeg', bomberLeg, [-0.18, 0.675, 0], frame, [-0.7, -0.1, 0.4], true);
+      add('torso', 'bomberTorso', bomberTorso, [0, 0.72, 0]);
+      add('front', 'bomberLoad', bomberLoad, [0, 0, 0], add('armR', 'bomberArm', bomberArm, [-0.6, 1.36, 0]));
+      break;
+    case 'drill':
+      add('hull', 'drillHull', drillHull, [0, 0, 0], body, [0, 0.4, 0.4]);
+      add('front', 'drillCone', drillCone, [0, 0.5, 0.6]);
+      break;
+    case 'tesla':
+      add('hull', 'teslaHull', teslaHull, [0, 0, 0], body, [0, 0.6, 0.5]);
+      add('ring', 'teslaRing', teslaRing, [0, 1.02, 0]);
+      break;
+    case 'aegis':
+      add('legL', 'aegisLeg', aegisLeg, [0.24, 0.61, 0], frame, [-0.62, -0.1, 0.4]);
+      add('legR', 'aegisLeg', aegisLeg, [-0.24, 0.61, 0], frame, [-0.62, -0.1, 0.4], true);
+      add('torso', 'aegisTorso', aegisTorso, [0, 0.64, 0]);
+      add('ring', 'aegisRing', aegisRing, [0, 1.4, 0]);
+      break;
+    case 'magnet':
+      add('legL', 'magnetLeg', magnetLeg, [0.27, 0.71, 0], frame, [-0.72, -0.1, 0.4]);
+      add('legR', 'magnetLeg', magnetLeg, [-0.27, 0.71, 0], frame, [-0.72, -0.1, 0.4], true);
+      add('torso', 'magnetTorso', magnetTorso, [0, 0.72, 0]);
+      break;
     case 'colossus':
-      add('legL', 'colossusLeg', colossusLeg, [0.62, 0.98, 0], frame, [-1, 0, 0.45]);
-      add('legR', 'colossusLeg', colossusLeg, [-0.62, 0.98, 0], frame, [-1, 0, 0.45], true);
-      add('torso', 'colossusTorso', colossusTorso, [0, 1.2, 0]);
-      add('armL', 'colossusArm', colossusArm, [1.42, 2.3, 0]);
-      add('armR', 'colossusArm', colossusArm, [-1.42, 2.3, 0], body, undefined, true);
+    case 'titan': {
+      const c = kind === 'titan' ? FROST : FURNACE;
+      add('legL', `${kind}Leg`, colossusLeg(c), [0.62, 0.98, 0], frame, [-1, 0, 0.45]);
+      add('legR', `${kind}Leg`, colossusLeg(c), [-0.62, 0.98, 0], frame, [-1, 0, 0.45], true);
+      add('torso', `${kind}Torso`, kind === 'titan' ? titanTorso : colossusTorso(c), [0, 1.2, 0]);
+      add('armL', `${kind}Arm`, colossusArm(c), [1.42, 2.3, 0]);
+      add('armR', `${kind}Arm`, colossusArm(c), [-1.42, 2.3, 0], body, undefined, true);
+      break;
+    }
+    // Las piezas del Leviatán giran sobre su propio centro.
+    case 'leviathan':
+      body.position.y = 0.72;
+      add('hull', 'leviathanHead', leviathanHead);
+      add('front', 'leviathanJaw', leviathanJaw, [0, -0.26, 0.12]);
+      add('armL', 'leviathanHood', leviathanHood, [0.62, 0.1, -0.42]);
+      add('armR', 'leviathanHood', leviathanHood, [-0.62, 0.1, -0.42], body, undefined, true);
+      break;
+    case 'vertebra':
+      body.position.y = 0.7;
+      add('hull', 'vertebraHull', vertebraHull);
+      break;
+    case 'stinger':
+      body.position.y = 0.56;
+      add('hull', 'stingerHull', stingerHull);
       break;
     case 'hydra':
       add('hull', 'hydraHull', hydraHull, [0, 1.1, 0]);

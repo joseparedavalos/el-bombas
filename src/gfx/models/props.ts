@@ -40,6 +40,34 @@ export const mineGeometry = (): BufferGeometry => {
   return k.build([0, 0.15, 0.35]);
 };
 
+/** Bomba del Demoledor: un bidón achaparrado con dientes y mecha al rojo. */
+export const chargeGeometry = (): BufferGeometry => {
+  const k = new Kit();
+  const paint = { color: 0x8c3322, metal: 0.5, rough: 0.4 } as const;
+  k.lathe([[0.2, 0], [0.34, 0.06], [0.36, 0.3], [0.24, 0.44], [0, 0.46]], 10, { ...paint, flat: true });
+  k.torus(0.355, 0.045, 20, 6, { color: 0xff6a1e, glow: 2.4, at: [0, 0.2, 0] });
+  k.radial(5, () => {
+    k.box(0.12, 0.36, 0.09, { ...BLACK, at: [0, 0.2, 0.36], bevel: 0.025 });
+    k.cyl(0.05, 0.004, 0.16, 6, { ...STEEL, at: [0, 0.2, 0.45], rot: [Math.PI / 2, 0, 0], bevel: 0.002 });
+  });
+  k.cyl(0.13, 0.16, 0.1, 10, { ...BLACK, at: [0, 0.48, 0] });
+  k.ball(0.085, { color: 0xffb060, glow: 4.5, at: [0, 0.56, 0], seg: 10, rings: 6 });
+  return k.build([0, 0.2, 0.35]);
+};
+
+/** Meteoro: una roca de canto vivo con las grietas incandescentes. */
+export const meteorGeometry = (): BufferGeometry => {
+  const k = new Kit();
+  const rock = { color: 0x6a4a3c, metal: 0.05, rough: 0.9, bevel: 0 } as const;
+  const hot = { color: 0xff8430, glow: 3.4, metal: 0, rough: 1, bevel: 0 } as const;
+  k.box(0.82, 0.74, 0.78, { ...rock, rot: [0.3, 0.5, 0.2] });
+  k.box(0.72, 0.8, 0.68, { ...rock, color: 0x54392f, rot: [0.9, 0.1, 0.7] });
+  k.box(0.7, 0.66, 0.84, { ...rock, color: 0x7d5a48, rot: [0.2, 1.3, 1.1] });
+  k.box(0.98, 0.5, 0.24, { ...hot, rot: [0.6, 0.9, 0.4] });
+  k.box(0.3, 1, 0.34, { ...hot, rot: [1.2, 0.3, 0.8] });
+  return k.build();
+};
+
 /** Caja de suministros. Celda de 1,5 m, caja de 1,36 m. */
 export const crateGeometry = (): BufferGeometry => {
   const k = new Kit();

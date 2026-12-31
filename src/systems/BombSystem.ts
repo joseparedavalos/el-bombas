@@ -3,14 +3,19 @@ import type { Robot } from '../entities/robots/Robot';
 import { BOMB } from '../game/config';
 import { Solid } from '../game/level';
 import { Mask } from '../game/MapGrid';
-import { angleDelta, clamp, clamp01, invLerp, lerp } from '../game/math';
+import { angleDelta, clamp, clamp01, invLerp, lerp, distToSegment } from '../game/math';
 import type { World } from '../game/World';
 import { Mark } from '../gfx/batches';
 import type { RGB } from '../gfx/batches';
 import { mixRgb, rgb } from '../gfx/color';
 import type { DrawList } from '../gfx/DrawList';
 
-export type BlastKind = 'bomb' | 'mega' | 'barrel' | 'kamikaze' | 'mine' | 'boss';
+export type BlastKind = 'bomb' | 'mega' | 'barrel' | 'kamikaze' | 'mine' | 'charge' | 'meteor' | 'vertebra' | 'boss';
+
+/** Explosiones que son cosa del jugador: si le alcanzan, es culpa suya. */
+const OWN: readonly BlastKind[] = ['bomb', 'mega', 'barrel'];
+/** Una bomba que estalla bajo la plataforma, pegada a algo que se ha hundido, solo hiere a quien la lleva. */
+const DEEP = -1.5;
 
 export interface Blast {
   kind: BlastKind;
@@ -231,7 +236,45 @@ export class BombSystem {
     this.world.bus.emit('bomb:lost', { bomb: b });
   }
 
+  /** Los Imanes tuercen hacia ellos lo que les pasa cerca. */
+  private bend(b: Bomb): void {
+    if (b.lured) return;
+    for (const r of this.world.robots.list) {
+      const dist = Math.hypot(r.x - b.x, r.z - b.z);
+      if (r.lure === 0 || !r.active || dist > r.lure) continue;
+      b.lured = true;
+      if (r === b.target) return;
+      b.target = r;
+      b.fromX = b.x;
+      b.fromY = b.y;
+      b.fromZ = b.z;
+      b.flight = 0;
+      b.flightTime = clamp(dist / 15, 0.12, 0.36);
+      b.arc = 0.12;
+      this.world.bus.emit('bomb:lure', { bomb: b, robot: r });
+      return;
+    }
+  }
+
+  /** Lo que se lanza desde fuera de una cúpula cae a sus pies. Una Mega Bomba la atraviesa. */
+  private deflected(b: Bomb): boolean {
+    if (b.mega) return false;
+    for (const r of this.world.robots.list) {
+      if (r.dome === 0 || !r.active || Math.hypot(b.fromX - r.x, b.fromZ - r.z) < r.dome) continue;
+      const flat = Math.hypot(b.x - r.x, b.z - r.z);
+      if (Math.hypot(flat, b.y) > r.dome) continue;
+      const k = (r.dome + 0.3) / (flat || 1);
+      b.x = r.x + (b.x - r.x) * k;
+      b.z = r.z + (b.z - r.z) * k;
+      this.world.bus.emit('dome:stop', { robot: r, x: b.x, y: b.y, z: b.z });
+      this.land(b, b.y, 'ground');
+      return true;
+    }
+    return false;
+  }
+
   private fly(b: Bomb, dt: number): void {
+    this.bend(b);
     if (b.target) {
       if (b.target.active) {
         b.toX = b.target.x;
@@ -248,6 +291,7 @@ export class BombSystem {
     b.y = lerp(b.fromY, landY, t) + b.arc * 4 * t * (1 - t);
     b.mesh.position.set(b.x, b.y, b.z);
     b.mesh.rotation.set(t * 9, b.spin, t * 5);
+    if (this.deflected(b)) return;
 
     // Cualquier robot que se cruce se la lleva puesta.
     for (const r of this.world.robots.list) {
@@ -274,7 +318,8 @@ export class BombSystem {
     }
   }
 
-  private stick(b: Bomb, r: Robot): void {
+  /** Se queda pegada a un robot, venga por el aire o rodando por el suelo. */
+  stick(b: Bomb, r: Robot): void {
     b.host = r;
     // Se clava en el lado por el que llegó, separándose de las que ya lleva.
     let a = Math.atan2(b.fromX - r.x, b.fromZ - r.z) - r.heading;
@@ -383,14 +428,33 @@ export class BombSystem {
     });
   }
 
+  /** Hace saltar las bombas que toque una descarga entre A y B. */
+  spark(ax: number, az: number, bx: number, bz: number, reach: number): void {
+    for (const b of this.list) {
+      if (!b.armed || b.triggerAt >= 0 || distToSegment(b.x, b.z, ax, az, bx, bz) > reach) continue;
+      this.trigger(b, this.world.time + 0.05, 0, this.newChain());
+    }
+  }
+
+  /** Cúpula que protege a un robot de una explosión de fuera. */
+  private cover(r: Robot, b: Blast): Robot | null {
+    if (b.kind === 'mega') return null;
+    for (const d of this.world.robots.list) {
+      if (d.dome === 0 || !d.active || Math.hypot(b.x - d.x, b.z - d.z) < d.dome) continue;
+      if (r === d || Math.hypot(r.x - d.x, r.z - d.z) < d.dome) return d;
+    }
+    return null;
+  }
+
   blast(b: Blast): void {
     const w = this.world;
     const enemy = b.kind === 'boss';
+    const deep = b.y < DEEP;
     w.bus.emit('blast', b);
 
     const p = w.player;
-    if (Math.hypot(p.x - b.x, p.z - b.z) <= b.radius) p.hurt(b.playerDamage, b.x, b.z, !enemy && b.kind !== 'kamikaze' && b.kind !== 'mine');
-    w.crates.blast(b);
+    if (!deep && b.playerDamage > 0 && Math.hypot(p.x - b.x, p.z - b.z) <= b.radius) p.hurt(b.playerDamage, b.x, b.z, OWN.includes(b.kind));
+    if (!deep) w.crates.blast(b);
     if (enemy) return;
 
     let info = this.chains.get(b.chain);
@@ -403,22 +467,20 @@ export class BombSystem {
 
     const mult = Math.min(1 + BOMB.chainDamage * b.depth, BOMB.chainDamageMax);
     for (const r of [...w.robots.list]) {
-      if (!r.active) continue;
+      const host = r === b.host;
+      if (!r.able || (deep && !host)) continue;
       const d = Math.hypot(r.x - b.x, r.z - b.z);
-      let amount: number;
-      let blocked = false;
-      if (r === b.host) {
-        amount = b.hostDamage * mult;
-      } else {
-        if (d > b.radius + r.radius * 0.3) continue;
-        amount = b.damage * lerp(1, BOMB.edgeFalloff, clamp01(d / b.radius)) * mult;
-        if (r.blocks(b)) {
-          blocked = true;
-          amount *= 0.14;
-        }
-      }
-      if (r.damage(amount, b.x, b.z, b.depth, b.chain, blocked)) info.kills++;
+      // Una cúpula encaja lo que estalla fuera y le toca, aunque no llegue a quien la lleva.
+      if (r.dome > 0 && d >= r.dome && d < r.dome + b.radius && b.kind !== 'mega') r.absorb(b.damage * mult * b.stacked);
+      if (!host && d > b.radius + r.radius * 0.3) continue;
+      if (!r.active) r.disturb(b);
+      if (!r.active && !host) continue;
+      if (!host && this.cover(r, b)) continue;
+      const pass = r.guard(b, host);
+      const amount = (host ? b.hostDamage : b.damage * lerp(1, BOMB.edgeFalloff, clamp01(d / b.radius))) * mult * pass;
+      if (r.damage(amount, b.x, b.z, b.depth, b.chain, pass < 0.5)) info.kills++;
     }
+    if (deep) return;
 
     for (const o of this.list) {
       if (!o.armed || Math.hypot(o.x - b.x, o.z - b.z) > b.radius + 0.12) continue;
@@ -448,11 +510,11 @@ export class BombSystem {
     let level: 0 | 1 | 2 = 0;
     if (p.alive) {
       for (const b of this.list) {
-        if (!b.armed || Math.hypot(p.x - b.x, p.z - b.z) > b.blastRadius) continue;
+        if (!b.armed || b.y < DEEP || Math.hypot(p.x - b.x, p.z - b.z) > b.blastRadius) continue;
         level = b.fuse < BOMB.urgent + 0.15 || b.triggerAt >= 0 ? 2 : (Math.max(level, 1) as 1 | 2);
         if (level === 2) break;
       }
-      if (level < 2 && this.queue.some((q) => Math.hypot(p.x - q.blast.x, p.z - q.blast.z) < q.blast.radius)) level = 2;
+      if (level < 2 && this.queue.some(({ blast: q }) => q.playerDamage > 0 && Math.hypot(p.x - q.x, p.z - q.z) < q.radius)) level = 2;
     }
     if (level !== p.danger) {
       p.danger = level;
@@ -486,6 +548,7 @@ export class BombSystem {
       if (!b.host) d.stains.shadow(b.x, b.z, 0.42, 0.55);
       // Varias bombas en un robot comparten un único anillo, el de la primera.
       if (b.host && this.list.some((o) => o !== b && o.host === b.host && o.armed && this.list.indexOf(o) < this.list.indexOf(b))) continue;
+      if (b.y < DEEP) continue;
 
       const frac = clamp01(b.fuse / BOMB.fuse);
       const urgent = b.fuse < BOMB.urgent;

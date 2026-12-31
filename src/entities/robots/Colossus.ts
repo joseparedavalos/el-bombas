@@ -1,5 +1,6 @@
 import { clamp01, damp, easeOutCubic, headingOf, rand, TAU } from '../../game/math';
 import type { World } from '../../game/World';
+import type { RGB } from '../../gfx/batches';
 import { rgb } from '../../gfx/color';
 import type { DrawList } from '../../gfx/DrawList';
 import { Boss } from './Boss';
@@ -12,8 +13,10 @@ const CHARGE = { windup: 0.95, speed: 15.5, max: 1.05, damage: 28, length: 15 };
 
 /** COLOSO: mazazo de área de cerca y embestida de lejos. Si choca, queda aturdido. */
 export class Colossus extends Boss {
-  private state: State = 'walk';
-  private t = 0;
+  /** Color de sus ataques. */
+  protected readonly tone: RGB = LAVA;
+  protected state: State = 'walk';
+  protected t = 0;
   private cooldown = 1.4;
   private reinforce = 7;
   private arms = 0;
@@ -22,8 +25,8 @@ export class Colossus extends Boss {
   private hit = false;
   private tilt = 0;
 
-  constructor(world: World, x: number, z: number, hpScale: number) {
-    super(world, 'colossus', x, z, hpScale);
+  constructor(world: World, x: number, z: number, hpScale: number, kind: 'colossus' | 'titan' = 'colossus') {
+    super(world, kind, x, z, hpScale);
   }
 
   protected think(dt: number): void {
@@ -50,7 +53,7 @@ export class Colossus extends Boss {
           this.world.hazards.add({
             x: this.x + Math.sin(this.heading) * SLAM.reach,
             z: this.z + Math.cos(this.heading) * SLAM.reach,
-            radius: SLAM.radius, time: SLAM.windup, damage: SLAM.damage, color: LAVA, owner: this,
+            radius: SLAM.radius, time: SLAM.windup, damage: SLAM.damage, color: this.tone, owner: this,
           });
           this.world.bus.emit('robot:alert', { robot: this, kind: 'windup' });
         } else if (this.world.nav.clear(this.x, this.z, p.x, p.z, this.radius * 0.8, true)) {
@@ -110,16 +113,19 @@ export class Colossus extends Boss {
     const off = rand(0, TAU);
     for (let i = 0; i < n; i++) {
       const a = off + (i / n) * TAU;
-      this.world.shots.fire(this.x + Math.sin(a) * 1.6, 0.8, this.z + Math.cos(a) * 1.6, Math.sin(a) * speed, Math.cos(a) * speed, 12, LAVA, 0.3);
+      this.world.shots.fire(this.x + Math.sin(a) * 1.6, 0.8, this.z + Math.cos(a) * 1.6, Math.sin(a) * speed, Math.cos(a) * speed, 12, this.tone, 0.3);
     }
   }
 
   protected override onWall(hit: boolean): void {
-    if (!hit || this.state !== 'charge') return;
+    if (hit && this.state === 'charge') this.stun(this.enraged ? 1.3 : 1.9);
+  }
+
+  protected stun(time: number): void {
     this.state = 'stun';
-    this.t = this.enraged ? 1.3 : 1.9;
+    this.t = time;
     this.vx = this.vz = 0;
-    this.world.bus.emit('robot:alert', { robot: this, kind: 'stun' });
+    this.alert('stun');
   }
 
   protected pose(dt: number): void {
@@ -142,7 +148,7 @@ export class Colossus extends Boss {
 
   override drawExtra(d: DrawList): void {
     if (this.state === 'aim') {
-      d.markers.lane(this.x, this.z, this.dir, CHARGE.length, this.radius * 0.95, LAVA, 0.9, 1 - this.t / CHARGE.windup);
+      d.markers.lane(this.x, this.z, this.dir, CHARGE.length, this.radius * 0.95, this.tone, 0.9, 1 - this.t / CHARGE.windup);
     }
     if (this.state === 'stun') {
       for (let i = 0; i < 3; i++) {

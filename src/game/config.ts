@@ -58,9 +58,12 @@ export const MAX_SHIELD = 3;
 
 export type MinionKind =
   | 'drone' | 'kamikaze' | 'sniper' | 'tank'
-  | 'hound' | 'spider' | 'cyborg' | 'medic' | 'ghost' | 'turret';
-export type BossKind = 'colossus' | 'hydra' | 'mothership';
-export type RobotKind = MinionKind | BossKind;
+  | 'hound' | 'spider' | 'cyborg' | 'medic' | 'ghost' | 'turret'
+  | 'splitter' | 'shard' | 'bomber' | 'drill' | 'tesla' | 'aegis' | 'magnet';
+export type BossKind = 'colossus' | 'hydra' | 'mothership' | 'titan' | 'leviathan';
+/** Piezas de un jefe: se les apunta y se destruyen como a cualquier robot, pero no cuentan como enemigos sueltos. */
+export type LimbKind = 'vertebra' | 'stinger';
+export type RobotKind = MinionKind | BossKind | LimbKind;
 
 export interface RobotStats {
   hp: number;
@@ -83,24 +86,43 @@ export const ROBOTS: Record<RobotKind, RobotStats> = {
   medic: { hp: 72, speed: 3.6, radius: 0.5, height: 1.7, score: 150, color: 0x35ff86 },
   ghost: { hp: 84, speed: 4.5, radius: 0.48, height: 1.8, score: 170, color: 0x9ffff0 },
   turret: { hp: 170, speed: 0, radius: 0.72, height: 1.5, score: 160, color: 0xffee58 },
+  splitter: { hp: 125, speed: 3.1, radius: 0.66, height: 1.2, score: 110, color: 0xff78dc },
+  shard: { hp: 44, speed: 4.3, radius: 0.4, height: 0.72, score: 50, color: 0xff78dc },
+  bomber: { hp: 120, speed: 2.9, radius: 0.6, height: 1.75, score: 170, color: 0xff6234 },
+  drill: { hp: 140, speed: 3.3, radius: 0.64, height: 1.2, score: 180, color: 0xffa22e },
+  tesla: { hp: 92, speed: 3.5, radius: 0.5, height: 1.9, score: 150, color: 0xf2ff7a },
+  aegis: { hp: 170, speed: 2.4, radius: 0.72, height: 1.5, score: 220, color: 0x4f9dff },
+  magnet: { hp: 235, speed: 2.2, radius: 0.8, height: 1.8, score: 240, color: 0x8a74ff },
   colossus: { hp: 3000, speed: 1.9, radius: 1.45, height: 3, score: 2000, color: 0xff6a1f },
   hydra: { hp: 4800, speed: 1.5, radius: 1.5, height: 2.6, score: 2500, color: 0x3dffa0 },
   mothership: { hp: 6800, speed: 2.6, radius: 1.7, height: 2.8, score: 3000, color: 0xff3d8b },
+  titan: { hp: 5200, speed: 2.1, radius: 1.45, height: 3, score: 3500, color: 0x46b8ff },
+  leviathan: { hp: 2600, speed: 4.6, radius: 1.15, height: 1.7, score: 5000, color: 0xb8ff2e },
+  vertebra: { hp: 420, speed: 0, radius: 0.85, height: 1.4, score: 200, color: 0xb8ff2e },
+  stinger: { hp: 340, speed: 0, radius: 0.62, height: 1.1, score: 200, color: 0xb8ff2e },
 };
 
 export const BOSS_NAMES: Record<BossKind, string> = {
   colossus: 'COLOSO',
   hydra: 'HIDRA',
   mothership: 'NODRIZA',
+  titan: 'TITÁN',
+  leviathan: 'LEVIATÁN',
 };
 
 export const isBossKind = (k: RobotKind): k is BossKind => k in BOSS_NAMES;
+export const isLimbKind = (k: RobotKind): k is LimbKind => k === 'vertebra' || k === 'stinger';
 
 export const ELITE = { hp: 2.2, speed: 1.12, scale: 1.24, score: 2.5, color: 0xffd04a } as const;
 
 export const BLASTS = {
   barrel: { radius: 2.7, damage: 70 },
   kamikaze: { radius: 2.6, damage: 65, playerDamage: 22 },
+  /** Bomba del Demoledor: hiere a cualquiera, también a los suyos. */
+  charge: { radius: 2.3, damage: 60, playerDamage: 20 },
+  meteor: { radius: 2.2, damage: 75, playerDamage: 16 },
+  /** Vértebra del Leviatán al reventar: solo castiga a las vecinas. */
+  vertebra: { radius: 2.4, damage: 70, playerDamage: 0 },
   mine: { radius: 2.1, damage: 70, playerDamage: 18 },
 } as const;
 

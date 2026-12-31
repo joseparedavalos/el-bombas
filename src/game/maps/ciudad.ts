@@ -5,6 +5,8 @@ export const ciudad: LevelPlan = {
   id: 'ciudad',
   name: 'CIUDAD SUSPENDIDA',
   route: ['plaza', 'neon', 'helipuerto', 'fundicion', 'muelles', 'plaza', 'jardin', 'neon', 'helipuerto'],
+  // Junto a la nave.
+  exit: [62, 11],
   sectors: [
     {
       id: 'plaza', name: 'PLAZA CENTRAL', color: 0x35c8ff, at: [29, 24],

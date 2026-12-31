@@ -101,6 +101,8 @@ export interface SectorPlan {
   /** Esquina noroeste (columna, fila) en el mapa. */
   at: readonly [number, number];
   liquid?: LiquidKind;
+  /** Durante el combate caen meteoros. */
+  storm?: boolean;
   plan: readonly string[];
 }
 
@@ -143,6 +145,7 @@ export interface Sector {
   readonly name: string;
   readonly color: number;
   readonly liquid: LiquidKind;
+  readonly storm: boolean;
   /** Rectángulo en metros. */
   readonly x0: number;
   readonly z0: number;
@@ -194,7 +197,7 @@ const build = (level: LevelPlan, order: number): Level => {
   const flow = new Uint8Array(n);
   const props: Prop[] = [];
 
-  const sectors = level.sectors.map(({ id, name, color, at: [c0, r0], liquid = 'lava', plan }, index): Sector => {
+  const sectors = level.sectors.map(({ id, name, color, at: [c0, r0], liquid = 'lava', storm = false, plan }, index): Sector => {
     const w = plan[0]!.length;
     const floor: number[] = [];
     const seen = new Set<number>();
@@ -249,7 +252,7 @@ const build = (level: LevelPlan, order: number): Level => {
     const z0 = r0 * CELL - HALF_D;
     const x1 = x0 + w * CELL;
     const z1 = z0 + plan.length * CELL;
-    return { index, id, name, color, liquid, x0, z0, x1, z1, x: (x0 + x1) / 2, z: (z0 + z1) / 2, floor };
+    return { index, id, name, color, liquid, storm, x0, z0, x1, z1, x: (x0 + x1) / 2, z: (z0 + z1) / 2, floor };
   });
 
   const find = (id: SectorId): number => {
@@ -303,6 +306,8 @@ export interface Turn {
   /** 1 = la primera de su nivel. */
   readonly local: number;
   readonly lap: number;
+  /** Nivel tal como se lo contamos al jugador: 1, 2 y, en la segunda vuelta, 3, 4… */
+  readonly stage: number;
   readonly sector: Sector;
 }
 
@@ -314,7 +319,7 @@ export const turnOf = (wave: number): Turn => {
   let i = 0;
   while (n >= LEVELS[i]!.route.length) n -= LEVELS[i++]!.route.length;
   const level = LEVELS[i]!;
-  return { level, local: n + 1, lap, sector: level.route[n]! };
+  return { level, local: n + 1, lap, stage: lap * LEVELS.length + i + 1, sector: level.route[n]! };
 };
 
 /** Oleada con la que empieza un nivel en la primera vuelta. */

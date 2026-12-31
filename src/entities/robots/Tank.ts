@@ -26,12 +26,12 @@ export class Tank extends Robot {
     super(world, 'tank', x, z, elite, hpScale);
   }
 
-  override blocks(b: Blast): boolean {
-    if (b.kind === 'mega' || b.depth > 0 || b.host === this) return false;
+  override guard(b: Blast, host: boolean): number {
+    if (host || b.kind === 'mega' || b.depth > 0) return 1;
     const a = headingOf(b.x - this.x, b.z - this.z);
-    if (Math.abs(angleDelta(this.heading, a)) > SHIELD_HALF_ARC) return false;
+    if (Math.abs(angleDelta(this.heading, a)) > SHIELD_HALF_ARC) return 1;
     this.shieldHit = 1;
-    return true;
+    return 0.14;
   }
 
   protected think(dt: number): void {
