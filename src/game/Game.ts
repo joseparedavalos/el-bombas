@@ -23,6 +23,8 @@ import { World } from './World';
 type Phase = 'menu' | 'play' | 'pause' | 'dying' | 'over';
 
 const STEP = 1 / 60;
+/** En móvil, las pantallas de 120 Hz se quedan en 60 FPS: misma fluidez, la mitad de calor. */
+const MOBILE_GAP = 10;
 /** Oleadas del escaparate del menú: variadas y sin mini-jefe. */
 const DEMO_WAVE = 4;
 
@@ -218,9 +220,11 @@ export class Game {
     const loop = (now: number): void => {
       requestAnimationFrame(loop);
       const ms = now - this.last;
+      if (this.stage.mobile && ms < MOBILE_GAP) return;
       this.last = now;
       if (document.hidden) return;
-      this.stage.governor.sample(ms);
+      // En pausa apenas se dibuja: esos fotogramas no dicen nada del rendimiento.
+      if (this.phase !== 'pause') this.stage.governor.sample(ms);
       this.frame(Math.min(ms / 1000, 0.05));
     };
     requestAnimationFrame(loop);

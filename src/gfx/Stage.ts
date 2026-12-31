@@ -27,7 +27,7 @@ export class Stage {
   private env: WebGLRenderTarget | null = null;
   private tier: number;
 
-  constructor(readonly canvas: HTMLCanvasElement, mobile: boolean) {
+  constructor(readonly canvas: HTMLCanvasElement, readonly mobile: boolean) {
     this.renderer = new WebGLRenderer({
       canvas,
       // El antialias lo hace el render target multimuestra de PostFX.

@@ -29,7 +29,9 @@ export class PostFX {
   private scene: WebGLRenderTarget;
   private readonly chain: WebGLRenderTarget[] = [];
   private readonly type;
-  private samples = 4;
+  private samples = 0;
+  /** Muestras de antialias que la GPU admite de verdad para este formato. */
+  private readonly maxSamples: number;
   private readonly size = new Vector2(1, 1);
 
   private readonly tri: Mesh<BufferGeometry, ShaderMaterial>;
@@ -43,6 +45,10 @@ export class PostFX {
     const gl = renderer.getContext();
     const hdr = gl.getExtension('EXT_color_buffer_half_float') ?? gl.getExtension('EXT_color_buffer_float');
     this.type = hdr ? HalfFloatType : UnsignedByteType;
+    // Algunas GPU de Android anuncian 4 muestras pero no en formato HDR: pedirlas daría pantalla negra.
+    const gl2 = gl as WebGL2RenderingContext;
+    const list = gl2.getInternalformatParameter(gl2.RENDERBUFFER, hdr ? gl2.RGBA16F : gl2.RGBA8, gl2.SAMPLES) as Int32Array | null;
+    this.maxSamples = list?.length ? Math.max(...list) : 0;
     this.scene = this.target(1, 1, true);
     for (let i = 0; i < LEVELS; i++) this.chain.push(this.target(1, 1, false));
 
@@ -146,8 +152,9 @@ export class PostFX {
     await ready;
   }
 
-  configure(samples: number, bloom: boolean): void {
+  configure(wanted: number, bloom: boolean): void {
     this.bloom = bloom;
+    const samples = Math.min(wanted, this.maxSamples);
     if (samples === this.samples) return;
     this.samples = samples;
     this.scene.dispose();

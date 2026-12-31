@@ -51,7 +51,7 @@ export class Sfx {
     });
 
     on('bomb:stick', ({ bomb, on: where }) => {
-      const v = this.at(bomb.x, bomb.z, where === 'robot' ? 0.75 : 0.5, 0.25);
+      const v = this.at(bomb.x, bomb.z, 0.9, 0.25);
       if (where === 'robot') {
         a.metal(v, 1180 * rand(0.94, 1.08), 0.36, 0.34);
         a.metal(v, 1770 * rand(0.96, 1.06), 0.16, 0.18, 0.035);
@@ -65,7 +65,7 @@ export class Sfx {
     on('bomb:beep', ({ bomb, urgency }) => {
       if (!a.every('beep', 0.045)) return;
       const f = lerp(1080, 2250, Math.pow(urgency, 1.6));
-      const v = this.at(bomb.x, bomb.z, 0.11 + 0.13 * urgency, 0.05);
+      const v = this.at(bomb.x, bomb.z, 0.15 + 0.17 * urgency, 0.05);
       a.tone(v, { type: 'square', f, dur: lerp(0.07, 0.035, urgency), gain: 0.6 });
       a.tone(v, { f: f * 2, dur: 0.03, gain: 0.35 });
     });
@@ -168,7 +168,7 @@ export class Sfx {
 
     on('crate:break', ({ x, z, barrel }) => {
       if (barrel || !a.every('crate', 0.03)) return;
-      const v = this.at(x, z, 0.5, 0.12);
+      const v = this.at(x, z, 0.75, 0.12);
       a.noise(v, { filter: 'bandpass', f: 1500 * rand(0.8, 1.2), to: 500, q: 1.4, dur: 0.14, gain: 0.7 });
       a.metal(v, 260 * rand(0.85, 1.2), 0.3, 0.18);
       a.tone(v, { f: 170, to: 60, dur: 0.12, gain: 0.5 });
@@ -275,7 +275,7 @@ export class Sfx {
     }
     if (!a.every('wreck', 0.03)) return;
     const k = r.kind === 'tank' ? 0.55 : r.kind === 'sniper' ? 0.85 : r.kind === 'drone' ? 1.35 : 1.1;
-    const v = this.at(r.x, r.z, 0.55, 0.25);
+    const v = this.at(r.x, r.z, 0.85, 0.25);
     a.metal(v, 380 * k * rand(0.9, 1.1), 0.36, 0.42);
     a.noise(v, { filter: 'bandpass', f: 1900 * k, to: 500 * k, q: 1.6, dur: 0.24, gain: 0.5 });
     a.tone(v, { type: 'square', f: 900 * k, to: 90, dur: 0.2, gain: 0.14 });

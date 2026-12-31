@@ -81,7 +81,7 @@ export class Music {
   private wire(): void {
     const ctx = this.a.ctx!;
     this.bus = ctx.createGain();
-    this.bus.gain.value = 0.42;
+    this.bus.gain.value = 0.33;
     this.bus.connect(this.a.music);
     // Todo menos la batería pasa por aquí: el bombo la hace "respirar".
     this.pump = ctx.createGain();
