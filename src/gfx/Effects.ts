@@ -75,6 +75,9 @@ const WELD = rgb(0xffe08a, 2);
 const GRIT = rgb(0xbcd4ff, 1.1);
 const FROST = rgb(0xdaf6ff, 0.75);
 const PLASMA = rgb(0xc47aff, 1.7);
+const ROCK = rgb(0xffa050, 1.1);
+const STONE: RGB = [0.17, 0.13, 0.11];
+const ACID = rgb(0xb8ff2e, 1.05);
 
 /** Lo que flota en el aire de cada distrito: segundos entre partículas (con todo el detalle). */
 const AIR: Record<SectorId, number> = {
@@ -207,6 +210,20 @@ export class Effects {
       this.puff(Puff.Glow, x, 0.4, z, 0.5, 0.9, 0.12, VIOLET);
     });
 
+    bus.on('bomb:lure', ({ bomb: b, robot: r }) => {
+      this.puff(Puff.Glow, b.x, b.y, b.z, 0.35, 0.8, 0.16, r.tint);
+      this.pulse(r.x, 0.05, r.z, r.radius + 1.8, r.radius * 0.7, 0.3, r.tint, 0.8, 0, false);
+    });
+    bus.on('dome:stop', ({ robot: r, x, y, z }) => {
+      this.puff(Puff.Glow, x, y, z, 0.5, 1.3, 0.2, r.tint);
+      this.sparks(x, y, z, 9, 5, 0.35, r.tint);
+      this.pulse(r.x, 0.05, r.z, r.dome * 0.92, r.dome * 1.06, 0.3, r.tint, 0.9, 0, false);
+    });
+    bus.on('dome:hit', ({ robot: r }) => {
+      this.pulse(r.x, 0.05, r.z, r.dome * 0.9, r.dome * 1.12, 0.4, r.tint, 1.1, 0, false);
+      this.bits(r.x, 0.6, r.z, 14, r.dome * 0.9, 3, r.tint);
+    });
+
     bus.on('robot:alert', ({ robot: r, kind }) => {
       const s = Math.sin(r.heading);
       const c = Math.cos(r.heading);
@@ -216,15 +233,21 @@ export class Effects {
           this.sparks(r.x + s * 1.7, 1.25, r.z + c * 1.7, 8, 9, 0.25, r.tint, s * 8, 0, c * 8);
           lights.flash(r.x + s * 1.7, 1.5, r.z + c * 1.7, r.tint, 16, 6, 0.16);
           break;
-        case 'mortar':
-          this.puff(Puff.Glow, r.x, 2.8, r.z, 0.7, 1.4, 0.16, r.tint);
-          for (let i = 0; i < 4; i++) this.smoke(r.x, 2.8, r.z, rand(-1, 1), rand(1, 2.4), rand(-1, 1), 0.3, 0.8, 0.6, SMOKE_LIGHT);
+        case 'mortar': {
+          const y = r.boss ? 2.8 : r.part ? r.midY + 0.6 : r.height + 0.3;
+          this.puff(Puff.Glow, r.x, y, r.z, 0.7, 1.4, 0.16, r.tint);
+          for (let i = 0; i < 4; i++) this.smoke(r.x, y, r.z, rand(-1, 1), rand(1, 2.4), rand(-1, 1), 0.3, 0.8, 0.6, SMOKE_LIGHT);
           break;
+        }
         case 'slam':
           this.dustRing(r.x + s * 1.5, r.z + c * 1.5, 0.8, r.boss ? 16 : 10, r.boss ? 8 : 6);
           this.shake(r.boss ? 0.42 : 0.2, r.x, r.z);
           break;
         case 'stun':
+          if (!r.boss) {
+            this.sparks(r.x, r.midY, r.z, 10, 6, 0.45, GOLD);
+            break;
+          }
           this.dustRing(r.x + s, r.z + c, 0.8, 16, 8);
           this.sparks(r.x + s * 1.3, 1.5, r.z + c * 1.3, 22, 11, 0.6, GOLD);
           this.shake(0.55, r.x, r.z);
@@ -241,6 +264,7 @@ export class Effects {
           this.pulse(r.x, 0.05, r.z, r.radius + 1.3, r.radius * 0.6, 0.34, r.tint, 0.8, 0, false);
           this.puff(Puff.Glow, r.x + s * 0.7, 0.7, r.z + c * 0.7, 0.25, 0.6, 0.3, r.tint);
           break;
+        case 'roll':
         case 'leap':
           for (let i = 0; i < 6; i++) this.smoke(r.x, 0.2, r.z, -s * rand(1, 4) + rand(-1, 1), rand(0.3, 1), -c * rand(1, 4) + rand(-1, 1), 0.2, 0.55, 0.42, DUST);
           this.sparks(r.x, 0.3, r.z, 7, 4, 0.25, r.tint, -s * 5, 1, -c * 5);
@@ -270,7 +294,7 @@ export class Effects {
           this.puff(Puff.Glow, r.x + s, 0.9, r.z + c, 0.9, 1.6, 0.12, r.tint);
           break;
         case 'beam':
-          this.puff(Puff.Glow, r.x + s * 0.9, 1.15, r.z + c * 0.9, 0.7, 1.3, 0.18, r.tint);
+          this.puff(Puff.Glow, r.x + s * 0.9, r.boss ? r.midY : 1.15, r.z + c * 0.9, 0.7, 1.3, 0.18, r.tint);
           lights.flash(r.x + s * 1.4, 1.5, r.z + c * 1.4, r.tint, 26, 8, 0.4);
           this.shake(0.12, r.x, r.z);
           break;
@@ -279,6 +303,75 @@ export class Effects {
           break;
         case 'summon':
           this.bits(r.x, r.midY, r.z, 16, r.radius, 4, r.tint);
+          break;
+        case 'split':
+          this.pulse(r.x, 0.05, r.z, 0.3, 2.2, 0.35, r.tint, 1, 0, false);
+          this.sparks(r.x, 0.6, r.z, 16, 8, 0.45, r.tint);
+          lights.flash(r.x, 1.2, r.z, r.tint, 20, 6, 0.25);
+          break;
+        case 'dig':
+          this.dustRing(r.x, r.z, 0.5, 9, 3.4);
+          this.debris.burst(r.x + s * 0.5, 0.2, r.z + c * 0.5, 0.4, Math.round(6 * this.detail), 4, [STEEL, DARK, DARK]);
+          break;
+        case 'erupt':
+          this.dustRing(r.x, r.z, 0.7, 14, 6);
+          this.debris.burst(r.x, 0.3, r.z, 0.6, Math.round(12 * this.detail), 7, [STEEL, DARK, DARK]);
+          this.sparks(r.x, 0.3, r.z, 14, 9, 0.5, r.tint);
+          lights.flash(r.x, 1.2, r.z, r.tint, 30, 7, 0.3);
+          this.shake(0.3, r.x, r.z);
+          break;
+        case 'spark':
+          this.pulse(r.x, 0.05, r.z, r.radius + 2, r.radius * 0.6, 0.5, r.tint, 0.8, 0, false);
+          this.sparks(r.x, r.height, r.z, 8, 4, 0.35, r.tint);
+          break;
+        case 'arc':
+          this.sparks(r.x, r.height, r.z, 14, 7, 0.4, r.tint);
+          lights.flash(r.x, 2, r.z, r.tint, 34, 9, 0.5);
+          this.shake(0.08, r.x, r.z);
+          break;
+        case 'dome':
+          this.pulse(r.x, 0.05, r.z, 0.6, r.dome, 0.4, r.tint, 1, 0, false);
+          this.pulse(r.x, 0.05, r.z, 0.6, r.dome, 0.4, r.tint, 0.7, 0.3, true);
+          this.bits(r.x, 0.3, r.z, 14, r.dome * 0.7, 3, r.tint);
+          break;
+        case 'shatter':
+          // La cúpula salta en pedazos de luz.
+          this.pulse(r.x, 0.05, r.z, 3, 5.2, 0.5, r.tint, 1.3, 0, false);
+          this.pulse(r.x, 0.05, r.z, 3.2, 4, 0.34, r.tint, 1.2, 0.5, true);
+          this.bits(r.x, 0.8, r.z, 60, 3.1, 4.5, r.tint);
+          this.sparks(r.x, 2.4, r.z, 24, 9, 0.6, r.tint);
+          lights.flash(r.x, 2.4, r.z, r.tint, 70, 12, 0.45);
+          this.flow.hitStop(0.05);
+          this.shake(0.4, r.x, r.z);
+          break;
+        case 'pull':
+          this.pulse(r.x, 0.05, r.z, 7.5, 1, 0.6, r.tint, 0.9, 0, false);
+          this.sparks(r.x, r.midY, r.z, 14, 5, 0.4, r.tint);
+          lights.flash(r.x, 1.6, r.z, r.tint, 26, 9, 0.7);
+          break;
+        case 'dive':
+          this.plunge(r.x, r.z, 1.3, r.tint);
+          this.shake(0.25, r.x, r.z);
+          break;
+        case 'breach':
+          this.plunge(r.x, r.z, 1.6, r.tint);
+          this.dustRing(r.x, r.z, 1.4, 14, 5);
+          this.sparks(r.x, 0.4, r.z, 26, 13, 0.7, r.tint, s * 3, 5, c * 3);
+          lights.flash(r.x, 2, r.z, r.tint, 90, 14, 0.6);
+          this.shake(0.5, r.x, r.z);
+          break;
+        case 'roar':
+          this.pulse(r.x, 0.05, r.z, r.radius, r.radius + 4.5, 0.6, r.tint, 0.9, 0, false);
+          this.shake(0.22, r.x, r.z);
+          break;
+        case 'bare':
+          this.pulse(r.x, 0.05, r.z, r.radius, 7, 0.8, r.tint, 1.3, 0, false);
+          this.debris.burst(r.x, r.midY, r.z, 0.9, Math.round(22 * this.detail), 8, [STEEL, STEEL, DARK]);
+          this.sparks(r.x, r.midY, r.z, 30, 12, 0.7, GOLD);
+          lights.flash(r.x, r.midY + 1, r.z, r.tint, 120, 15, 0.8);
+          this.flow.hitStop(0.09);
+          this.punch = Math.max(this.punch, 0.05);
+          this.shake(0.6, r.x, r.z);
           break;
       }
     });
@@ -400,12 +493,17 @@ export class Effects {
       case 'mega': tint = PINK; break;
       case 'kamikaze': tint = rgb(0xff4a28, 1.2); break;
       case 'mine': tint = VIOLET; break;
+      case 'charge': tint = rgb(0xff5a2a, 1.2); break;
+      case 'meteor': tint = ROCK; break;
+      case 'vertebra': tint = mixRgb(FIRE, ACID, 0.6); break;
       default: tint = b.stacked > 1 ? mixRgb(FIRE, GOLD, 0.7) : FIRE;
     }
     // La cadena se va calentando: del naranja al blanco azulado.
     if (b.kind !== 'boss') tint = mixRgb(tint, HOT, depth * 0.75);
     const power = b.kind === 'mega' ? 1.5 : b.stacked > 1 ? 1.25 : b.kind === 'boss' ? 0.7 : 1;
-    this.fireball(b.x, Math.max(0.35, b.y), b.z, b.radius, tint, power);
+    // Lo que revienta por debajo de la plataforma se queda allí.
+    this.fireball(b.x, b.y < -1.5 ? b.y : Math.max(0.35, b.y), b.z, b.radius, tint, power);
+    if (b.kind === 'meteor') this.debris.burst(b.x, 0.5, b.z, 0.6, Math.round(10 * this.detail), 7, [STONE, STONE, ROCK]);
     this.stage.lights.flash(b.x, b.y + 1.5, b.z, tint, 17 * b.radius * power, b.radius * 4.6, 0.36);
     this.shake(0.105 * b.radius * (0.8 + power * 0.25), b.x, b.z);
     if (b.kind === 'mega') {
@@ -417,9 +515,9 @@ export class Effects {
 
   private fireball(x: number, y: number, z: number, r: number, tint: RGB, power: number): void {
     const n = this.detail;
-    this.pulse(x, 0.06, z, r * 0.25, r, 0.32, tint, 1.05 * power, 0, false);
-    this.pulse(x, y * 0.5, z, r * 0.22, r * 0.94, 0.27, tint, 0.65 * power, 0.4, true);
-    this.scorch(x, z, r * 0.72);
+    if (y > 0) this.pulse(x, 0.06, z, r * 0.25, r, 0.32, tint, 1.05 * power, 0, false);
+    this.pulse(x, y > 3 ? y - r * 0.4 : y * 0.5, z, r * 0.22, r * 0.94, 0.27, tint, 0.65 * power, 0.4, true);
+    if (y < 2.5) this.scorch(x, z, r * 0.72);
 
     this.puff(Puff.Glow, x, y + 0.2, z, r * 0.6, r * 0.95, 0.075, [1.5, 1.3, 1]);
     this.puff(Puff.Glow, x, y + 0.2, z, r * 1.25, r * 0.8, 0.3, mixRgb([0, 0, 0], tint, 0.42));
@@ -453,7 +551,7 @@ export class Effects {
 
   private wreck(r: Robot): void {
     const tint = rgb(ROBOTS[r.kind].color, 0.9);
-    const big = r.boss ? 2.4 : r.kind === 'tank' ? 1.6 : r.kind === 'turret' ? 1.3 : 1;
+    const big = r.boss ? 2.4 : r.kind === 'tank' || r.kind === 'magnet' ? 1.6 : r.radius > 0.7 ? 1.3 : 1;
     const n = Math.round((r.boss ? 46 : 7 + r.radius * 7) * this.detail);
     this.debris.burst(r.x, r.midY, r.z, r.radius, n, 5.4 + big * 1.5, [STEEL, tint, DARK, STEEL]);
     this.sparks(r.x, r.midY, r.z, Math.round(12 * big), 11, 0.55, mixRgb(tint, WHITE, 0.4));
@@ -469,24 +567,26 @@ export class Effects {
   /** Estallidos encadenados sobre los restos y una deflagración final a cámara lenta. */
   private bossDeath(r: Robot): void {
     const { x, z, radius, tint } = r;
+    // El Leviatán puede caer en pleno salto.
+    const y = Math.max(1.2, r.midY);
     this.flow.slowMotion(0.28, 1.5);
     this.punch = 0.08;
     this.stage.rig.addTrauma(0.8);
-    this.fireball(x, 1.2, z, radius * 1.9, FIRE, 1.2);
+    this.fireball(x, y, z, radius * 1.9, FIRE, 1.2);
     for (let i = 0; i < 8; i++) {
       this.after(0.08 + i * 0.075, () => {
         const px = x + rand(-1.8, 1.8);
         const pz = z + rand(-1.8, 1.8);
-        this.fireball(px, rand(0.6, 2), pz, rand(1.2, 2), i % 2 ? FIRE : tint, 0.7);
+        this.fireball(px, y + rand(-0.6, 0.8), pz, rand(1.2, 2), i % 2 ? FIRE : tint, 0.7);
         this.stage.lights.flash(px, 2, pz, FIRE, 40, 9, 0.2);
         this.shake(0.2, px, pz);
       });
     }
     this.after(0.74, () => {
-      this.fireball(x, 1.4, z, 6, mixRgb(tint, FIRE, 0.4), 1.6);
+      this.fireball(x, y + 0.2, z, 6, mixRgb(tint, FIRE, 0.4), 1.6);
       this.pulse(x, 0.08, z, 1, 11, 0.8, tint, 1.2, 0, false);
       this.pulse(x, 0.1, z, 1, 8, 0.6, WHITE, 0.7, 0.2, true);
-      this.debris.burst(x, 1.4, z, 1.4, 30, 11, [STEEL, tint, DARK]);
+      this.debris.burst(x, y + 0.2, z, 1.4, 30, 11, [STEEL, tint, DARK]);
       this.stage.lights.flash(x, 3, z, tint, 260, 24, 0.8);
       this.stage.rig.addTrauma(1);
       this.punch = 0.11;

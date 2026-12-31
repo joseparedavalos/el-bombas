@@ -14,6 +14,8 @@ import { powerGeometry } from '../gfx/models/props';
 const LIFE = 16;
 const BLINK = 4;
 const MAGNET = 2.4;
+/** Una pieza de jefe reventada también puede soltar algo: el combate es largo. */
+const PART_DROP = 0.34;
 const KINDS = Object.keys(POWERS) as PowerKind[];
 
 /** Mejoras que sueltan cajas, barriles, élites y mini-jefes. */
@@ -29,7 +31,7 @@ export class PowerUpSystem {
   constructor(private readonly world: World) {
     world.bus.on('robot:kill', ({ robot, x, z }) => {
       if (robot.boss) for (let i = 0; i < 3; i++) this.spawn(this.choose(), x, z, 5);
-      else if (robot.elite) this.spawn(this.choose(), x, z);
+      else if (robot.elite || (robot.part && robot.hp <= 0 && world.robots.boss && chance(PART_DROP))) this.spawn(this.choose(), x, z);
     });
   }
 

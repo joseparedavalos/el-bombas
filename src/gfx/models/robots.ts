@@ -1,6 +1,6 @@
 import { Group, Mesh, ShaderMaterial, Vector3 } from 'three';
 import type { BufferGeometry, IUniform, Object3D } from 'three';
-import { ELITE, PAL, ROBOTS, isBossKind } from '../../game/config';
+import { ELITE, PAL, ROBOTS, isBossKind, isLimbKind } from '../../game/config';
 import type { RobotKind } from '../../game/config';
 import { Kit } from '../Kit';
 import type { V3 } from '../Kit';
@@ -507,7 +507,7 @@ export const acquireRobotModel = (kind: RobotKind, elite: boolean): RobotModel =
   m.mat.flash = 0;
   m.mat.setFlashColor(PAL.white, 1.6);
   if (elite) m.mat.setRim(ELITE.color, 2.1);
-  else m.mat.setRim(ROBOTS[kind].color, 0.75);
+  else m.mat.setRim(ROBOTS[kind].color, kind === 'leviathan' || isLimbKind(kind) ? 0.42 : 0.75);
   m.root.visible = true;
   return m;
 };

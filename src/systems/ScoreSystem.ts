@@ -17,7 +17,7 @@ export class ScoreSystem {
     bus.on('robot:kill', ({ robot, chainDepth, x, z, fell }) => {
       // Un kamikaze que se inmola por su cuenta no da puntos.
       if (robot.hp > 0 && !fell) return;
-      this.kills++;
+      if (!robot.part) this.kills++;
       this.bump(robot.boss ? COMBO.perLevel : 1);
       const base = ROBOTS[robot.kind].score * (robot.elite ? ELITE.score : 1);
       this.add(base * (1 + 0.25 * chainDepth) * (fell ? 1.5 : 1), x, z, fell ? 'fall' : 'robot');

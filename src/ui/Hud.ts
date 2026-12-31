@@ -135,7 +135,7 @@ export class Hud {
     this.boss.classList.toggle('on', b !== null);
     this.root.classList.toggle('with-boss', b !== null);
     if (!b) return;
-    const frac = clamp01(b.hp / b.maxHp);
+    const frac = b.vitality;
     if (b.spawnIn > 0) this.bossFrac = 1;
     this.bossFrac = damp(this.bossFrac, frac, 3, dt);
     setText(this.bossName, b.title);
@@ -181,6 +181,7 @@ export class Hud {
     let i = 0;
     for (const r of this.world.robots.list) {
       if (i >= ARROWS) break;
+      if (r.part) continue;
       const s = this.stage.toScreen(r.x, 0.8, r.z);
       if (s.x > 6 && s.x < w - 6 && s.y > 40 && s.y < hgt - 6) continue;
       const x = clamp(s.x, mx, w - mx);

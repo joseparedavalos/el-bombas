@@ -16,6 +16,12 @@ const WHO: Partial<Record<RobotKind, readonly [name: string, tip: string]>> = {
   sniper: ['FRANCOTIRADOR', 'Muévete cuando el láser quede fijo.'],
   turret: ['CENTINELA', 'Su rayo barre: cúbrete o usa DASH.'],
   medic: ['REPARADOR', 'Cura a los demás: a por él primero.'],
+  splitter: ['DIVISOR', 'Se parte en dos: remátalo en cadena.'],
+  bomber: ['DEMOLEDOR', 'Haz estallar sus cargas a su lado.'],
+  drill: ['TALADRO', 'Bajo tierra, una explosión lo saca.'],
+  tesla: ['TESLA', 'Van en pareja: no cruces su arco.'],
+  aegis: ['ÉGIDA', 'Su cúpula para bombas: entra en ella.'],
+  magnet: ['IMÁN', 'Atrae tus bombas: aprovecha y apila.'],
 };
 const SECONDS = 3.6;
 

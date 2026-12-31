@@ -58,6 +58,8 @@ const BOSS_TIPS: Record<string, string> = {
   COLOSO: 'Haz que embista contra un muro',
   HIDRA: 'No te quedes quieto: sus morteros te siguen',
   NODRIZA: 'Encadena sus enjambres y acércate a pegarle bombas',
+  'TITÁN': 'Rompe su cúpula, o haz que se estampe',
+  'LEVIATÁN': 'Revienta sus vértebras: la cabeza va acorazada',
 };
 const FEATS = ['', '', '', '¡TRIPLE BAJA!', '¡CUÁDRUPLE!', '¡MASACRE!', '¡ANIQUILACIÓN!'];
 
@@ -79,6 +81,7 @@ export class UI {
   private readonly overTitle = h('h2');
   private readonly toggles: { option: Option; el: HTMLButtonElement; on: IconName; off: IconName }[] = [];
   private lastBlocked = 0;
+  private lastDome = 0;
   screen: Screen = 'menu';
 
   constructor(
@@ -303,6 +306,13 @@ export class UI {
     });
     on('robot:alert', ({ robot, kind }) => {
       if (kind === 'stun') texts.spawn('¡ATURDIDO!', 'overload', robot.x, robot.height + 1, robot.z);
+      else if (kind === 'shatter') texts.spawn('¡CÚPULA ROTA!', 'overload', robot.x, 3.4, robot.z, 1.1);
+      else if (kind === 'bare') texts.spawn('¡CORAZA ABIERTA!', 'overload', robot.x, robot.midY + 1.8, robot.z, 1.25);
+    });
+    on('dome:stop', ({ x, y, z }) => {
+      if (this.world.time - this.lastDome < 0.8) return;
+      this.lastDome = this.world.time;
+      texts.spawn('ENTRA EN LA CÚPULA', 'info', x, y + 0.6, z, 0.9);
     });
     on('power:pick', ({ kind, label, x, z }) => {
       const l = texts.spawn(label, 'power', x, 1.9, z);

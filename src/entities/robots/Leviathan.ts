@@ -53,6 +53,7 @@ export class Limb extends Robot {
   slot: number;
   private pitch = 0;
   private heat = 0;
+  private vy = 0;
 
   constructor(world: World, private readonly head: Leviathan, kind: LimbKind, slot: number, hpScale: number) {
     super(world, kind, head.x, head.z, false, hpScale);
@@ -90,7 +91,15 @@ export class Limb extends Robot {
   }
 
   protected think(): void {}
-  protected override move(): void {}
+
+  /** Mientras la cabeza vive, la coloca ella; después se desploma. */
+  protected override move(dt: number): void {
+    if (this.head.alive) return;
+    this.vy -= 22 * dt;
+    const floor = this.world.grid.hollow(this.x, this.z) ? DEPTH * 2 : Math.min(0, this.elevation);
+    this.elevation = Math.max(floor, this.elevation + this.vy * dt);
+    this.midY = this.elevation + this.height * 0.55;
+  }
 
   protected override onDeath(depth: number, chain: number): void {
     const { radius, damage } = BLASTS.vertebra;
@@ -110,7 +119,7 @@ export class Limb extends Robot {
     const beat = Math.max(0, Math.sin(this.age * 5.5 - this.slot * 0.62)) ** 6;
     const hurt = 1 - clamp01(this.hp / this.maxHp);
     const flick = hurt > 0.55 ? 0.65 + Math.random() * 0.7 : 1;
-    this.model.mat.glow = (0.6 + beat * 1.3 + this.heat * 2.4 + this.head.fury * 0.5) * flick;
+    this.model.mat.glow = (0.55 + beat * 1.1 + this.heat * 2.2 + this.head.fury * 0.4) * flick;
   }
 }
 
@@ -472,7 +481,6 @@ export class Leviathan extends Boss {
     this.state = 'dive';
     this.vy = 0;
     this.t = 9;
-    this.alert('dive');
   }
 
   /** Busca el hueco más cercano y se deja caer hasta que se pierde la cola. */
@@ -486,6 +494,7 @@ export class Leviathan extends Boss {
       this.cruise(inner ? toHome : toHome + Math.PI, 4.6, haste * 1.55, dt);
       return;
     }
+    if (this.vy === 0) this.alert('dive');
     this.vy = Math.max(-15, this.vy - 24 * dt);
     this.elevation += this.vy * dt;
     // En el foso cae a plomo; por fuera, separándose de la plataforma.
@@ -566,7 +575,7 @@ export class Leviathan extends Boss {
     const hood = this.bare ? 0.75 : open * 0.45;
     if (armL) armL.rotation.y = damp(armL.rotation.y, -hood, 6, dt);
     if (armR) armR.rotation.y = damp(armR.rotation.y, hood, 6, dt);
-    const hot = this.state === 'aim' || this.state === 'sweep' ? 2 : this.state === 'stun' ? 0.3 : 1;
+    const hot = this.state === 'aim' || this.state === 'sweep' ? 1.5 : this.state === 'stun' ? 0.3 : 0.9;
     mat.glow = damp(mat.glow, hot * (1 + this.fury * 0.35 + (this.bare ? 0.5 + 0.4 * Math.sin(this.age * 9) : 0)), 9, dt);
   }
 

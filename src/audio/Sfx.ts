@@ -15,6 +15,11 @@ const SCALE = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24, 27, 29, 31, 34, 36];
 /** Tono de los restos: cuanto más grande el robot, más grave. */
 const WEIGHT: Partial<Record<RobotKind, number>> = {
   drone: 1.35, medic: 1.3, ghost: 1.45, hound: 1.2, cyborg: 1, spider: 0.92, sniper: 0.85, turret: 0.65, tank: 0.55,
+  shard: 1.4, tesla: 1.15, splitter: 0.8, bomber: 0.75, drill: 0.7, aegis: 0.62, stinger: 0.6, magnet: 0.5, vertebra: 0.45,
+};
+/** Aviso de ataque: frecuencia de partida, duración y volumen. El resto suena a jefe. */
+const WINDUP: Partial<Record<RobotKind, readonly [f: number, dur: number, gain: number]>> = {
+  drone: [420, 0.3, 0.3], spider: [250, 0.3, 0.3], splitter: [128, 0.58, 0.45], bomber: [190, 0.5, 0.4], magnet: [64, 0.8, 0.6],
 };
 
 /** Un sonido por cada hecho de la simulación. En la demo del menú, silencio. */
@@ -213,6 +218,30 @@ export class Sfx {
     });
     on('robot:alert', ({ robot, kind }) => this.alert(robot, kind));
 
+    on('bomb:lure', ({ bomb }) => {
+      const v = this.at(bomb.x, bomb.z, 0.4, 0.3);
+      a.tone(v, { f: 420, to: 1500, dur: 0.16, gain: 0.4 });
+      a.tone(v, { type: 'square', f: 210, to: 750, dur: 0.16, gain: 0.1 });
+    });
+    on('dome:stop', ({ x, z }) => {
+      const v = this.at(x, z, 0.65, 0.5);
+      a.tone(v, { type: 'triangle', f: 1500, to: 420, dur: 0.24, gain: 0.4 });
+      a.metal(v, 980, 0.22, 0.4);
+    });
+    on('dome:hit', ({ robot }) => {
+      if (!a.every('dome', 0.06)) return;
+      const v = this.at(robot.x, robot.z, 0.75, 0.55);
+      a.tone(v, { f: 190, to: 84, dur: 0.4, gain: 0.7 });
+      for (let i = 0; i < 4; i++) a.tone(v, { f: rand(1100, 2800), at: i * 0.02, dur: rand(0.15, 0.4), gain: 0.09 });
+    });
+    // Silba cada vez más grave hasta que llega.
+    on('meteor:fall', ({ x, z, time }) => {
+      if (!a.every('meteor', 0.12)) return;
+      const v = this.at(x, z, 0.5, 0.4);
+      a.tone(v, { f: 2300, to: 320, glide: time, dur: time, gain: 0.2, attack: time * 0.5 });
+      a.noise(v, { filter: 'bandpass', f: 2600, to: 500, q: 1.4, dur: time, gain: 0.32, attack: time * 0.7 });
+    });
+
     on('crate:break', ({ x, z, barrel }) => {
       if (barrel || !a.every('crate', 0.03)) return;
       const v = this.at(x, z, 0.75, 0.12);
@@ -370,14 +399,19 @@ export class Sfx {
         if (a.every('tick', 0.035)) a.tone(v(0.3, 0), { type: 'square', f: 1650, dur: 0.028, gain: 0.45 });
         break;
       case 'windup': {
-        const light = r.kind === 'drone' || r.kind === 'spider';
-        const o = v(light ? 0.3 : 0.65, 0.2);
-        const f = r.kind === 'drone' ? 420 : r.kind === 'spider' ? 250 : 75;
-        a.tone(o, { type: 'sawtooth', f, to: f * 3, dur: light ? 0.3 : 0.8, gain: 0.35, attack: 0.05 });
+        const [f, dur, gain] = WINDUP[r.kind] ?? [75, 0.8, 0.65];
+        a.tone(v(gain, 0.2), { type: 'sawtooth', f, to: f * 3, dur, gain: 0.35, attack: 0.05 });
         break;
       }
       case 'slam':
       case 'stun': {
+        if (kind === 'stun' && !r.boss) {
+          // Se queda sin corriente.
+          const o = v(0.6, 0.3);
+          a.tone(o, { type: 'sawtooth', f: 760, to: 60, glide: 0.5, dur: 0.6, gain: 0.26 });
+          a.metal(o, 300, 0.3, 0.3);
+          break;
+        }
         const o = v(1, 0.4);
         a.tone(a.drive(o, 2.4), { f: 120, to: 30, dur: 0.5, gain: 1 });
         a.metal(o, kind === 'stun' ? 190 : 140, 0.5, 0.7);
@@ -407,7 +441,13 @@ export class Sfx {
         a.tone(w, { type: 'square', f: 47, to: 74, dur: 0.42, gain: 0.2, attack: 0.05 });
         break;
       }
+      case 'roll':
       case 'leap': {
+        if (r.boss) {
+          const w = a.drive(v(1, 0.35), 2.4);
+          a.noise(w, { filter: 'bandpass', f: 180, to: 1300, q: 0.9, dur: 0.8, gain: 0.8, attack: 0.03 });
+          a.tone(w, { type: 'sawtooth', f: 210, to: 60, dur: 0.8, gain: 0.35 });
+        }
         const o = v(0.6, 0.2);
         a.noise(o, { filter: 'bandpass', f: 420, to: 2300, q: 1.2, dur: 0.24, gain: 0.7, attack: 0.02 });
         a.tone(o, { type: 'sawtooth', f: 240, to: 620, dur: 0.16, gain: 0.22 });
@@ -463,7 +503,94 @@ export class Sfx {
         for (let i = 0; i < 4; i++) a.tone(o, { type: 'square', f: 520 + i * 260, to: 380 + i * 200, at: i * 0.07, dur: 0.08, gain: 0.2 });
         break;
       }
+      case 'split': {
+        const o = v(0.8, 0.3);
+        a.noise(o, { filter: 'highpass', f: 1600, dur: 0.05, gain: 0.7 });
+        for (const at of [0, 0.06]) a.metal(o, 620 * rand(0.9, 1.2), 0.3, 0.36, at);
+        a.tone(o, { type: 'square', f: 300, to: 900, dur: 0.12, gain: 0.18 });
+        break;
+      }
+      case 'dig': {
+        const w = a.drive(v(0.6, 0.15), 2.4);
+        a.tone(w, { type: 'sawtooth', f: 88, to: 190, dur: 0.7, gain: 0.32, attack: 0.04 });
+        a.noise(w, { filter: 'bandpass', f: 900, to: 260, q: 1.6, dur: 0.7, gain: 0.5, attack: 0.05 });
+        break;
+      }
+      case 'erupt': {
+        const o = v(0.95, 0.35);
+        const w = a.drive(o, 2.4);
+        a.tone(w, { f: 150, to: 38, dur: 0.36, gain: 0.9 });
+        a.noise(w, { filter: 'bandpass', f: 500, to: 2200, q: 1, dur: 0.3, gain: 0.6 });
+        a.metal(o, 240, 0.34, 0.4);
+        break;
+      }
+      case 'spark': {
+        if (!a.every('spark', 0.08)) break;
+        const o = v(0.5, 0.3);
+        a.tone(o, { type: 'square', f: 90, to: 720, dur: 0.9, gain: 0.2, attack: 0.1 });
+        for (let i = 0; i < 6; i++) a.noise(o, { filter: 'highpass', f: 4600, at: 0.12 + i * 0.13 + rand(0, 0.05), dur: 0.03, gain: 0.5 });
+        break;
+      }
+      case 'arc': {
+        const o = v(0.75, 0.3);
+        const w = a.drive(o, 2.4);
+        a.noise(o, { filter: 'highpass', f: 2600, dur: 0.08, gain: 0.8 });
+        for (const f of [100, 151, 203]) a.tone(w, { type: 'square', f, to: f * 0.96, dur: 1.6, gain: 0.12, attack: 0.01 });
+        for (let i = 0; i < 9; i++) a.noise(o, { filter: 'bandpass', f: rand(3200, 6400), q: 2, at: i * 0.17 + rand(0, 0.08), dur: 0.05, gain: 0.45 });
+        break;
+      }
+      case 'dome': {
+        const o = v(0.55, 0.6);
+        for (const [s, at] of [[0, 0], [7, 0.05], [12, 0.1], [16, 0.15]] as const) {
+          a.tone(o, { type: 'triangle', f: note(s, 294), to: note(s, 330), at, dur: 0.6, gain: 0.24, attack: 0.06 });
+        }
+        break;
+      }
+      case 'shatter': {
+        const o = v(1, 0.6);
+        a.tone(o, { f: 230, to: 48, dur: 0.5, gain: 0.8 });
+        a.noise(o, { filter: 'highpass', f: 2600, dur: 0.4, gain: 0.55 });
+        for (let i = 0; i < 12; i++) a.tone(o, { f: rand(1500, 5400), at: i * 0.024, dur: rand(0.12, 0.5), gain: 0.11 });
+        break;
+      }
+      case 'pull': {
+        const o = v(0.8, 0.35);
+        const w = a.drive(o, 2);
+        a.tone(w, { type: 'sawtooth', f: 52, to: 116, glide: 1.7, dur: 1.9, gain: 0.34, attack: 0.12 });
+        a.tone(w, { type: 'sawtooth', f: 53.500, to: 121, glide: 1.7, dur: 1.9, gain: 0.3, attack: 0.12 });
+        a.noise(o, { filter: 'bandpass', f: 260, to: 1500, q: 2.4, dur: 1.9, gain: 0.4, attack: 0.5 });
+        break;
+      }
+      case 'dive':
+      case 'breach': {
+        const up = kind === 'breach';
+        const o = v(up ? 1.1 : 0.75, 0.5);
+        a.noise(o, { filter: 'lowpass', f: up ? 3600 : 1500, to: 180, dur: up ? 1 : 0.7, gain: 0.8, attack: 0.02 });
+        a.tone(o, { f: up ? 70 : 130, to: up ? 150 : 40, dur: 0.4, gain: 0.8 });
+        if (up) this.roar(o, 1);
+        break;
+      }
+      case 'roar':
+        this.roar(v(0.85, 0.5), r.boss ? 1 : 1.5);
+        break;
+      case 'bare': {
+        const o = v(1.1, 0.6);
+        this.roar(o, 1.25);
+        a.metal(o, 210, 0.8, 0.8);
+        a.metal(o, 330, 0.5, 0.6, 0.09);
+        for (const at of [0.35, 0.6, 0.85]) a.tone(o, { type: 'square', f: 880, to: 660, at, dur: 0.16, gain: 0.16 });
+        break;
+      }
     }
+  }
+
+  /** Bramido de máquina grande; `k` sube el tono. */
+  private roar(out: GainNode, k: number): void {
+    const { a } = this;
+    const w = a.drive(out, 3);
+    for (const d of [-14, 0, 17]) a.tone(w, { type: 'sawtooth', f: 74 * k, to: 128 * k, glide: 0.3, dur: 1.1, gain: 0.2, attack: 0.05, detune: d });
+    a.tone(w, { type: 'sawtooth', f: 300 * k, to: 90 * k, at: 0.1, dur: 0.9, gain: 0.14, attack: 0.08 });
+    a.noise(w, { filter: 'bandpass', f: 420 * k, to: 1100 * k, q: 1.4, dur: 1, gain: 0.45, attack: 0.08 });
   }
 
   private power(kind: PowerKind): void {

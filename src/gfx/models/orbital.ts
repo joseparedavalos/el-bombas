@@ -229,8 +229,8 @@ export const magnetLeg: Draw = (k) => {
 // --------------------------------------------------------------- LEVIATÁN
 
 const ACID = ROBOTS.leviathan.color;
-const SCALE = { color: 0x93a67c, metal: 0.5, rough: 0.32 } as const;
-const HIDE = { color: 0x35403a, metal: 0.65, rough: 0.42 } as const;
+const SCALE = { color: 0x5d7a3c, metal: 0.42, rough: 0.36 } as const;
+const HIDE = { color: 0x1c241f, metal: 0.55, rough: 0.45 } as const;
 const FANG = { color: 0xf4f7e8, metal: 0.15, rough: 0.28 } as const;
 
 export const leviathanHead: Draw = (k) => {

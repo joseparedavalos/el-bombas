@@ -96,8 +96,10 @@ export class Minimap {
     };
     for (const o of powers.list) dot(o.x, o.z, 3.4, '#ffffff');
     for (const r of robots.list) {
+      // El cuerpo de un jefe se ve como una cola de puntos de su color.
+      if (r.part && !r.active) continue;
       dot(r.x, r.z, r.boss ? 10 : 5.4, '#05080f');
-      dot(r.x, r.z, r.boss ? 8 : 4, r.boss ? css(ROBOTS[r.kind].color) : '#ff4a4a');
+      dot(r.x, r.z, r.boss ? 8 : 4, r.boss || r.part ? css(ROBOTS[r.kind].color) : '#ff4a4a');
     }
     // El jugador: punta de flecha con su rumbo.
     g.save();

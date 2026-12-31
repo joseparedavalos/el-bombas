@@ -63,7 +63,7 @@ export class Medic extends Robot {
     let best: Robot | null = null;
     let worst = 0.97;
     for (const r of this.world.robots.list) {
-      if (r === this || !r.active || r.hp <= 0) continue;
+      if (r === this || !r.active || r.part || r.hp <= 0) continue;
       const f = r.hp / r.maxHp + (r === this.patient ? -0.08 : 0);
       if (f < worst && Math.hypot(r.x - this.x, r.z - this.z) < 16) {
         worst = f;
