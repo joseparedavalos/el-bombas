@@ -200,7 +200,7 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 .left.on { opacity: 1; }
 .left .icon { width: 19px; height: 19px; color: var(--red); filter: drop-shadow(0 1px 2px #000); }
 
-.map { width: 108px; height: auto; margin-top: 2px; background: rgba(5, 9, 16, .5); border: 1px solid rgba(140, 170, 220, .28); border-radius: 5px; transition: opacity .3s; }
+.map { width: 108px; height: auto; margin-top: 2px; background: rgba(5, 9, 16, .72); border: 1px solid rgba(140, 170, 220, .28); border-radius: 5px; transition: opacity .3s; }
 .with-boss .map { opacity: 0; }
 .wide .with-boss .map { opacity: 1; }
 
@@ -217,7 +217,7 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 .intro.on { opacity: 1; transform: none; }
 .intro .head { display: flex; justify-content: flex-end; align-items: center; gap: 6px; font: 900 italic 17px/1 var(--display); letter-spacing: .04em; color: var(--tint); }
 .intro .head em { padding: 2px 5px 1px; font: 900 10px/1.1 var(--display); letter-spacing: .08em; color: #07090e; background: var(--tint); }
-.intro span { display: block; margin-top: 4px; font: 600 12.5px/1.25 system-ui, sans-serif; color: #e6eefc; }
+.intro span { display: block; margin-top: 4px; font: 600 12.5px/1.25 system-ui, sans-serif; text-wrap: balance; color: #e6eefc; }
 .wide .intro { top: calc(var(--st) + 57px); width: 292px; }
 
 .boss { --tint: var(--red); position: absolute; left: 50%; top: calc(var(--st) + 98px); width: min(84vw, 520px); transform: translate(-50%, -14px); opacity: 0; transition: opacity .3s, transform .3s; }
@@ -372,6 +372,10 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
   .banner { top: 20%; }
   /* Con tan poca altura, el rótulo y el destino se turnan. */
   .busy .goal, .busy .intro { opacity: 0; animation: none; }
+  /* La ficha, entre los botones de arriba y DETONAR. */
+  .wide .intro { top: calc(var(--st) + 51px); padding: 4px 11px 5px; }
+  .intro .head { font-size: 16px; }
+  .intro span { margin-top: 2px; line-height: 1.2; }
   .stat { padding: 7px 12px; }
 }
 
@@ -391,8 +395,8 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
   .goal b { font-size: 24px; }
   .goal span { font-size: 15px; }
   .goal .icon { width: 38px; height: 38px; }
-  .intro { width: 300px; padding: 10px 14px 11px; }
-  .wide .intro { top: calc(var(--st) + 74px); }
+  .intro { width: 324px; padding: 10px 14px 11px; }
+  .wide .intro { top: calc(var(--st) + 74px); width: 324px; }
   .intro .head { font-size: 21px; }
   .intro span { font-size: 14px; }
   .bar { height: 16px; }

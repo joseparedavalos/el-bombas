@@ -28,6 +28,17 @@ export const fbm = (size: number, cells: number, octaves: number, seed: number):
     const n = cells << o;
     const lat = new Float32Array(n * n);
     for (let i = 0; i < lat.length; i++) lat[i] = rnd();
+    // Las columnas se repiten en cada fila: se calculan una sola vez.
+    const left = new Uint16Array(size);
+    const right = new Uint16Array(size);
+    const mix = new Float64Array(size);
+    for (let x = 0; x < size; x++) {
+      const fx = (x / size) * n;
+      const x0 = Math.floor(fx);
+      left[x] = x0 % n;
+      right[x] = (x0 + 1) % n;
+      mix[x] = smooth(fx - x0);
+    }
     for (let y = 0; y < size; y++) {
       const fy = (y / size) * n;
       const y0 = Math.floor(fy);
@@ -35,11 +46,9 @@ export const fbm = (size: number, cells: number, octaves: number, seed: number):
       const r0 = (y0 % n) * n;
       const r1 = ((y0 + 1) % n) * n;
       for (let x = 0; x < size; x++) {
-        const fx = (x / size) * n;
-        const x0 = Math.floor(fx);
-        const tx = smooth(fx - x0);
-        const c0 = x0 % n;
-        const c1 = (x0 + 1) % n;
+        const tx = mix[x]!;
+        const c0 = left[x]!;
+        const c1 = right[x]!;
         const v = lerp(lerp(lat[r0 + c0]!, lat[r0 + c1]!, tx), lerp(lat[r1 + c0]!, lat[r1 + c1]!, tx), ty);
         out[y * size + x]! += v * amp;
       }
