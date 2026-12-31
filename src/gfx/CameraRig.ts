@@ -27,6 +27,8 @@ export class CameraRig {
   private yaw = 0.5;
   private pitch = 0.6;
   private dist = 26;
+  /** Distancia de encuadre con la que se calculó `dist`. */
+  private framed = 0;
   private lookX = 0;
   private lookZ = 0;
   private trauma = 0;
@@ -63,6 +65,9 @@ export class CameraRig {
     const cam = this.camera;
     const portrait = cam.aspect < 1;
     const base = this.frameDistance();
+    // Al girar el teléfono se ve lo mismo desde el primer instante, sin esperar a la cámara.
+    if (this.framed > 0) this.dist *= base / this.framed;
+    this.framed = base;
 
     if (this.mode === 'orbit') {
       this.yaw += dt * 0.07;

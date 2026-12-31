@@ -21,6 +21,11 @@ export class Stage {
   readonly highDetail: boolean;
   /** Tamaño del lienzo en píxeles CSS. */
   readonly size = new Vector2(1, 1);
+  /**
+   * El lienzo ya no muestra el último fotograma (giro del teléfono, contexto
+   * recuperado, vuelta de otra app): hay que redibujarlo incluso en pausa.
+   */
+  stale = true;
 
   private readonly v = new Vector3();
   private readonly sun = new DirectionalLight(0xd9e6ff, 2.5);
@@ -74,9 +79,16 @@ export class Stage {
 
     canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
     canvas.addEventListener('webglcontextrestored', () => {
+      // Lo que hubiera en la GPU murió con el contexto anterior: no hay nada que liberar.
+      this.env = null;
       this.buildEnvironment();
       this.setTier(this.tier);
     });
+  }
+
+  /** La GPU nos ha echado (pasa en móviles tras un rato en segundo plano). */
+  get lost(): boolean {
+    return this.renderer.getContext().isContextLost();
   }
 
   get tierName(): string {
@@ -100,6 +112,7 @@ export class Stage {
     const w = Math.max(1, this.canvas.clientWidth);
     const h = Math.max(1, this.canvas.clientHeight);
     if (!force && w === this.size.x && h === this.size.y) return;
+    this.stale = true;
     this.size.set(w, h);
     const dpr = Math.min(window.devicePixelRatio || 1, 2, TIERS[this.tier]!.dpr);
     this.renderer.setPixelRatio(dpr);
@@ -131,6 +144,7 @@ export class Stage {
     fog.far = this.rig.distance + 46;
     this.renderer.info.reset();
     this.post.render(this.scene, this.rig.camera);
+    this.stale = false;
   }
 
   /** Estudio virtual con paneles de luz: da reflejos metálicos sin texturas externas. */

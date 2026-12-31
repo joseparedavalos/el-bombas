@@ -118,7 +118,9 @@ export class Game {
     addEventListener('blur', () => this.pause());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.pause();
+      else stage.stale = true;
     });
+    stage.canvas.addEventListener('webglcontextlost', () => this.pause());
   }
 
   // ----------------------------------------------------------------- estados
@@ -161,6 +163,8 @@ export class Game {
 
   private resume(): void {
     if (this.phase !== 'pause') return;
+    // Si el navegador no devuelve la GPU, seguir a ciegas no sirve: se empieza de nuevo.
+    if (this.stage.lost) return location.reload();
     this.sfx.click();
     this.phase = 'play';
     this.input.reset();
@@ -239,7 +243,7 @@ export class Game {
     fade.value = damp(fade.value, paused ? 1 : this.phase === 'over' ? 0.45 : 0, 9, real);
     this.scoreMusic();
     // En pausa la imagen queda quieta: no hace falta gastar batería redibujándola.
-    if (paused && fade.value > 0.995) return;
+    if (paused && fade.value > 0.995 && !stage.stale) return;
 
     const dt = paused ? 0 : this.flow.advance(real);
     if (dt > 0) {
@@ -267,7 +271,7 @@ export class Game {
     effects.update(dt, real);
     this.arena.alarm = damp(this.arena.alarm, world.robots.boss ? 1 : 0, 2, real);
     this.arena.update(dt);
-    if (!paused) stage.rig.update(real, world.player, world.aim.point.x, world.aim.point.z);
+    stage.rig.update(paused ? 0 : real, world.player, world.aim.point.x, world.aim.point.z);
     ui.update(dt, real);
     stage.render();
   }

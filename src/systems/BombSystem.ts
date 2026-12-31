@@ -451,15 +451,16 @@ export class BombSystem {
 
       const frac = clamp01(b.fuse / BOMB.fuse);
       const urgent = b.fuse < BOMB.urgent;
-      let color = mixRgb(CYAN, AMBER, invLerp(0.94, 0.66, frac));
+      // Cambio rápido: a medio camino entre cian y ámbar solo hay un gris que no dice nada.
+      let color = mixRgb(CYAN, AMBER, invLerp(0.84, 0.76, frac));
       let pulse = 0;
       if (urgent) {
         const beat = 0.5 + 0.5 * Math.sin(t * lerp(16, 38, 1 - b.fuse / BOMB.urgent));
         color = mixRgb(RED, HOT, beat * 0.25);
         pulse = 0.35 + 0.65 * beat;
       } else if (b.host && b.host.attached > 1) {
-        color = mixRgb(color, HOT, 0.45 + 0.25 * Math.sin(t * 12));
-        pulse = 0.18;
+        color = mixRgb(color, HOT, 0.16 + 0.14 * Math.sin(t * 12));
+        pulse = 0.22 + 0.1 * Math.sin(t * 12);
       }
       if (b.triggerAt >= 0) pulse = 1;
       // Si el jugador está dentro, el relleno avisa aunque quede mecha.
