@@ -60,6 +60,8 @@ export class Game {
   /** Escenarios ya construidos: cada nivel se levanta la primera vez que hace falta. */
   private readonly sceneries = new Map<Level, Scenery>();
   private scenery!: Scenery;
+  /** Nivel en el que se colocó la cámara por última vez. */
+  private settled: Level | null = null;
   private phase: Phase = 'menu';
   private last = 0;
   /** Segundos que lleva la fase en curso (solo `dying` y `leaving`). */
@@ -211,13 +213,18 @@ export class Game {
 
   /** El mundo acaba de cambiar de sitio: escenario, luz y cámara lo siguen sin transición. */
   private settle(): void {
+    const { rig } = this.stage;
+    const { player, grid: { level }, sectors } = this.world;
     this.flow.reset();
     this.effects.clear();
     this.won = this.demoOver = false;
-    this.showLevel(this.world.grid.level);
+    this.showLevel(level);
     this.scenery.lift = 0;
-    this.stage.setMood(MOODS[this.world.sectors.current.id], 1);
-    this.stage.rig.settle();
+    this.stage.setMood(MOODS[sectors.current.id], 1);
+    rig.settle();
+    // A otro nivel se llega de golpe: la cámara no cruza el vacío que hay entre los dos.
+    if (level !== this.settled) rig.focus.set(player.x, 0, player.z);
+    this.settled = level;
   }
 
   /** A jugar, con un plano general que baja en picado hasta El Bombas. */
@@ -286,8 +293,6 @@ export class Game {
       this.stage.scene.add(next.root);
     }
     for (const s of this.sceneries.values()) s.root.visible = s === next;
-    // A otro nivel se llega de golpe: la cámara no cruza el vacío que hay entre los dos.
-    if (next !== this.scenery) this.stage.rig.focus.set(this.world.player.x, 0, this.world.player.z);
     this.scenery = next;
   }
 
