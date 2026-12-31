@@ -97,11 +97,11 @@ export const ROBOTS: Record<RobotKind, RobotStats> = {
   magnet: { hp: 235, speed: 2.2, radius: 0.8, height: 1.8, score: 240, color: 0x8a74ff },
   colossus: { hp: 3000, speed: 1.9, radius: 1.45, height: 3, score: 2000, color: 0xff6a1f },
   hydra: { hp: 4800, speed: 1.5, radius: 1.5, height: 2.6, score: 2500, color: 0x3dffa0 },
-  mothership: { hp: 6800, speed: 2.6, radius: 1.7, height: 2.8, score: 3000, color: 0xff3d8b },
+  mothership: { hp: 5700, speed: 2.6, radius: 1.7, height: 2.8, score: 3000, color: 0xff3d8b },
   titan: { hp: 5200, speed: 2.1, radius: 1.45, height: 3, score: 3500, color: 0x46b8ff },
-  leviathan: { hp: 2600, speed: 4.6, radius: 1.15, height: 1.7, score: 5000, color: 0xb8ff2e },
-  vertebra: { hp: 420, speed: 0, radius: 0.85, height: 1.4, score: 200, color: 0xb8ff2e },
-  stinger: { hp: 340, speed: 0, radius: 0.62, height: 1.1, score: 200, color: 0xb8ff2e },
+  leviathan: { hp: 3200, speed: 4.6, radius: 1.15, height: 1.7, score: 5000, color: 0xb8ff2e },
+  vertebra: { hp: 500, speed: 0, radius: 0.85, height: 1.4, score: 200, color: 0xb8ff2e },
+  stinger: { hp: 400, speed: 0, radius: 0.62, height: 1.1, score: 200, color: 0xb8ff2e },
 };
 
 export const BOSS_NAMES: Record<BossKind, string> = {

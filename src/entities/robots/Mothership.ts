@@ -56,8 +56,8 @@ export class Mothership extends Boss {
     this.spin += this.spinSpeed * dt;
 
     if (this.swarm <= 0) {
-      this.swarm = rage ? 7.5 : 10;
-      this.summon(Math.random() < 0.6 ? 'drone' : 'kamikaze', rage ? 4 : 3);
+      this.swarm = rage ? 10 : 12;
+      this.summon(Math.random() < 0.6 ? 'drone' : 'kamikaze', 3);
     }
 
     switch (this.state) {

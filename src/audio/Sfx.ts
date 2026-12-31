@@ -20,6 +20,7 @@ const WEIGHT: Partial<Record<RobotKind, number>> = {
 /** Aviso de ataque: frecuencia de partida, duración y volumen. El resto suena a jefe. */
 const WINDUP: Partial<Record<RobotKind, readonly [f: number, dur: number, gain: number]>> = {
   drone: [420, 0.3, 0.3], spider: [250, 0.3, 0.3], splitter: [128, 0.58, 0.45], bomber: [190, 0.5, 0.4], magnet: [64, 0.8, 0.6],
+  stinger: [310, 0.7, 0.4],
 };
 
 /** Un sonido por cada hecho de la simulación. En la demo del menú, silencio. */

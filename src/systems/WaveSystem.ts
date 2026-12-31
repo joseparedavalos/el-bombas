@@ -33,18 +33,21 @@ const SCRIPT: Record<number, readonly string[]> = {
   8: ['ucc', 'gghh', 'Tmk', 'Ddddss'],
   // Nivel 2: la estación tiene sus propias máquinas.
   10: ['vv', 'bdd', 'vbh', 'vvbc'],
-  11: ['ll', 'ee', 'lkkk', 'eelv'],
-  13: ['acc', 'bbg', 'ass', 'avvb'],
-  14: ['ihh', 'lli', 'Vaee', 'iBbv'],
+  11: ['ll', 'ee', 'lkkk', 'eelv', 'vcch'],
+  13: ['acc', 'bbg', 'ass', 'avvb', 'ggld'],
+  14: ['ihh', 'lli', 'Vaee', 'iBbv', 'eekkc'],
 };
 
-/** `arena` = se le espera en su sitio y se libra a puerta cerrada, sin puentes. */
-const BOSSES: readonly { kind: BossKind; escort: readonly string[]; arena?: boolean }[] = [
+/**
+ * `arena` = se le espera en su sitio y se libra a puerta cerrada, sin puentes.
+ * `pace` = segundos entre un grupo de escolta y el siguiente.
+ */
+const BOSSES: readonly { kind: BossKind; escort: readonly string[]; arena?: boolean; pace?: number }[] = [
   { kind: 'colossus', escort: ['dd'] },
   { kind: 'hydra', escort: ['hh', 'sk'] },
   { kind: 'mothership', escort: ['dd', 'cc'] },
   { kind: 'titan', escort: ['dd', 'll'] },
-  { kind: 'leviathan', escort: ['dd', 'kk'], arena: true },
+  { kind: 'leviathan', escort: ['dd', 'kk', 'vd', 'kkd', 'bd', 'kv', 'ddd'], arena: true, pace: 13 },
 ];
 const bossOf = (wave: number): (typeof BOSSES)[number] | null =>
   wave % WAVES.bossEvery === 0 ? BOSSES[(wave / WAVES.bossEvery - 1) % BOSSES.length]! : null;
@@ -115,8 +118,15 @@ export class WaveSystem {
   private timer = 0;
   private groups: Unit[][] = [];
   private nextGroup = 0;
+  /** Segundos entre dos grupos, si no se limpia antes el que hay. */
+  private pace = 0;
 
-  constructor(private readonly world: World) {}
+  constructor(private readonly world: World) {
+    // Sin jefe, su escolta no llega a salir.
+    world.bus.on('boss:kill', () => {
+      this.groups = [];
+    });
+  }
 
   /** `before` = oleada ya superada (0 para empezar desde el principio). */
   start(before = 0): void {
@@ -159,7 +169,7 @@ export class WaveSystem {
         if ((this.nextGroup <= 0 || calm) && robots.room >= next.length) {
           this.groups.shift();
           this.enter(next);
-          this.nextGroup = clamp(8 - this.wave * 0.3, 3.5, 8);
+          this.nextGroup = this.pace;
         }
       } else if (robots.list.length === 0) this.clear();
     }
@@ -173,6 +183,7 @@ export class WaveSystem {
     world.robots.hpScale = Math.min(3.4, 1 + 0.09 * (wave - 1));
     world.robots.speedScale = Math.min(1.32, 1 + 0.018 * (wave - 1));
     const boss = world.demo ? null : bossOf(wave);
+    this.pace = boss?.pace ?? clamp(8 - wave * 0.3, 3.5, 8);
     world.bus.emit('wave:start', { wave, boss: boss?.kind ?? null, sector: world.sectors.target });
     if (boss) {
       if (boss.arena) world.sectors.seal();

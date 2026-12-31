@@ -34,9 +34,13 @@ const DEPTH = -8;
 const STEP = 0.25;
 const TRAIL = 176;
 
-const LEAP = { delay: 0.6, height: 6.6, radius: 2.9, damage: 24 };
+const LEAP = { delay: 0.6, height: 6.6, radius: 2.9, damage: 24, lead: 0.85 };
+/** Lo que sigue rondando, a la espera de tener al jugador a tiro, antes de sumergirse. */
+const PATIENCE = 2.4;
 const LUNGE = { windup: 0.95, commit: 0.3, speed: 17, length: 15, damage: 27 };
 const MORTAR = { radius: 1.85, time: 1.35, damage: 14 };
+/** Abanico de dardos del aguijón. */
+const DARTS = { windup: 0.85, commit: 0.25, count: 5, spread: 0.21, speed: 6.6, radius: 0.27, damage: 11, range: 13 };
 const SWEEP = { rise: 1.15, warn: 1.1, time: 2.5, arc: 1.85, width: 0.62, damage: 22, height: 4.4 };
 
 interface Point {
@@ -51,11 +55,13 @@ export class Limb extends Robot {
   protected override readonly pushable = 0;
   /** Metros por detrás de la cabeza; se acorta cuando revienta una pieza de delante. */
   slot: number;
+  /** Cuánto se yergue, de 0 a 1. */
+  protected raise = 0;
   private pitch = 0;
   private heat = 0;
   private vy = 0;
 
-  constructor(world: World, private readonly head: Leviathan, kind: LimbKind, slot: number, hpScale: number) {
+  constructor(world: World, protected readonly head: Leviathan, kind: LimbKind, slot: number, hpScale: number) {
     super(world, kind, head.x, head.z, false, hpScale);
     this.slot = slot;
     this.spawnIn = 0;
@@ -90,7 +96,7 @@ export class Limb extends Robot {
     this.alert('mortar');
   }
 
-  protected think(): void {}
+  protected think(_dt: number): void {}
 
   /** Mientras la cabeza vive, la coloca ella; después se desploma. */
   protected override move(dt: number): void {
@@ -113,13 +119,66 @@ export class Limb extends Robot {
   protected pose(dt: number): void {
     this.heat = damp(this.heat, 0, 3, dt);
     this.model.root.visible = this.elevation > DEPTH;
-    this.model.body.rotation.x = this.pitch;
+    this.model.body.rotation.x = this.pitch + this.raise * 0.85;
     this.model.body.rotation.z = Math.sin(this.age * 2.2 - this.slot * 0.7) * 0.07;
+    this.model.body.position.y = this.raise * 0.45;
     // Un latido de luz recorre el cuerpo de la cabeza a la cola.
     const beat = Math.max(0, Math.sin(this.age * 5.5 - this.slot * 0.62)) ** 6;
     const hurt = 1 - clamp01(this.hp / this.maxHp);
     const flick = hurt > 0.55 ? 0.65 + Math.random() * 0.7 : 1;
-    this.model.mat.glow = (0.55 + beat * 1.1 + this.heat * 2.2 + this.head.fury * 0.4) * flick;
+    this.model.mat.glow = (0.55 + beat * 1.1 + (this.heat + this.raise) * 2.2 + this.head.fury * 0.4) * flick;
+  }
+}
+
+/**
+ * El aguijón: mientras la cola asoma por la plataforma, se yergue y escupe un
+ * abanico de dardos. Es la última pieza: quien va a por ella se los ahorra.
+ */
+class Stinger extends Limb {
+  private wait = rand(2.4, 3.6);
+  private bearing = 0;
+
+  private get darts(): number {
+    return DARTS.count + (this.head.fury > 0.5 ? 2 : 0);
+  }
+
+  private get aiming(): boolean {
+    return this.wait <= DARTS.windup;
+  }
+
+  private angle(i: number): number {
+    return this.bearing + (i - (this.darts - 1) / 2) * DARTS.spread;
+  }
+
+  protected override think(dt: number): void {
+    const { player: p, shots } = this.world;
+    const ready = this.active && this.head.alive && p.alive && this.midY < 2.4 && this.distToPlayer() < DARTS.range;
+    if (!ready) this.wait = Math.max(this.wait, DARTS.windup + 0.3);
+    const idle = !this.aiming;
+    if (ready) this.wait -= dt;
+    this.raise = damp(this.raise, this.aiming ? 1 : 0, 8, dt);
+    if (!this.aiming) return;
+    if (idle) this.alert('windup');
+    if (this.wait > DARTS.commit) this.bearing = this.toPlayer();
+    if (this.wait > 0) return;
+    for (let i = 0; i < this.darts; i++) {
+      const s = Math.sin(this.angle(i));
+      const c = Math.cos(this.angle(i));
+      shots.fire(this.x + s * 0.9, 1, this.z + c * 0.9, s * DARTS.speed, c * DARTS.speed, DARTS.damage, ACID, DARTS.radius);
+    }
+    this.wait = DARTS.windup + (this.head.fury > 0.5 ? rand(1.3, 2) : rand(1.9, 2.8));
+    this.alert('burst');
+  }
+
+  override drawExtra(d: DrawList): void {
+    if (!this.aiming) return;
+    const k = 1 - this.wait / DARTS.windup;
+    for (let i = 0; i < this.darts; i++) {
+      const s = Math.sin(this.angle(i));
+      const c = Math.cos(this.angle(i));
+      d.beams.line(Beam.Warning, this.x + s * 0.8, 0.06, this.z + c * 0.8, this.x + s * 8, 0.06, this.z + c * 8, 0.2, ACID, 0.3 + 0.55 * k);
+    }
+    d.glows.add(this.x, this.midY + 0.7, this.z, 0.6 + 1.3 * k, ACID, 0.6 + 0.8 * k);
   }
 }
 
@@ -149,7 +208,9 @@ export class Leviathan extends Boss {
   private pitch = 0;
   private side = 1;
   private volley = 3;
-  private sinceSweep = 6;
+  /** Quiere embestir en cuanto tenga el camino libre. */
+  private eager = true;
+  private sinceSweep = 4;
   private hit = false;
   private jaw = 0;
 
@@ -179,7 +240,8 @@ export class Leviathan extends Boss {
     this.rim = (this.home.x1 - this.home.x0) / 2;
     this.coil(this.home.x, this.home.z);
     for (let i = 0; i <= VERTEBRAE; i++) {
-      const limb = new Limb(world, this, i < VERTEBRAE ? 'vertebra' : 'stinger', NECK + i * GAP, hpScale);
+      const slot = NECK + i * GAP;
+      const limb = i < VERTEBRAE ? new Limb(world, this, 'vertebra', slot, hpScale) : new Stinger(world, this, 'stinger', slot, hpScale);
       this.limbs.push(limb);
       world.robots.join(limb);
     }
@@ -309,7 +371,7 @@ export class Leviathan extends Boss {
       this.spin = chance(0.5) ? 1 : -1;
       this.beam = headingOf(p.x - this.home.x, p.z - this.home.z) - (this.spin * SWEEP.arc) / 2;
       this.heading = this.beam;
-      this.sinceSweep = rand(15, 20);
+      this.sinceSweep = rand(11, 15);
       this.alert('breach');
       return;
     }
@@ -320,8 +382,8 @@ export class Leviathan extends Boss {
     this.coil(this.home.x + Math.sin(a) * r, this.home.z + Math.cos(a) * r);
     this.from.x = this.x;
     this.from.z = this.z;
-    this.to.x = p.x + p.vx * 0.45;
-    this.to.z = p.z + p.vz * 0.45;
+    this.to.x = p.x + p.vx * LEAP.lead;
+    this.to.z = p.z + p.vz * LEAP.lead;
     grid.ground(this.to, 1.2);
     this.span = clamp(Math.hypot(this.to.x - this.x, this.to.z - this.z) / 10.5, 1.15, 1.75);
     this.state = 'leap';
@@ -334,16 +396,16 @@ export class Leviathan extends Boss {
     this.alert('windup');
   }
 
-  /** Reparte morteros entre las vértebras que estén a la vista. */
+  /** Reparte morteros entre las vértebras que estén a la vista: adonde va el jugador, donde está y alrededor. */
   private barrage(): void {
     const { player: p } = this.world;
-    const guns = shuffle(this.limbs.filter((l) => l.active)).slice(0, this.enraged ? 4 : 3);
+    const guns = shuffle(this.limbs.filter((l) => l.active)).slice(0, this.enraged ? 5 : 4);
     guns.forEach((l, i) => {
-      const lead = i === 0 ? 0.6 : 0;
-      const spread = i === 0 ? 0.4 : 3;
+      const lead = i === 0 ? 1 : 0;
+      const spread = i < 2 ? 0.4 : 3.2;
       l.fire(p.x + p.vx * lead + rand(-spread, spread), p.z + p.vz * lead + rand(-spread, spread), MORTAR.time + i * 0.16);
     });
-    this.volley = this.enraged ? rand(2.1, 2.9) : rand(2.9, 3.9);
+    this.volley = this.enraged ? rand(1.9, 2.6) : rand(2.6, 3.5);
   }
 
   protected think(dt: number): void {
@@ -374,10 +436,9 @@ export class Leviathan extends Boss {
           this.alert('breach');
         }
         if (this.t > 0) break;
-        this.state = 'prowl';
-        this.t = rage ? rand(3.6, 5.4) : rand(5, 7.4);
+        this.stalk(rage ? rand(2.6, 4) : rand(3.6, 5.4), 0.9);
         this.side = chance(0.5) ? 1 : -1;
-        this.volley = 1.3;
+        this.volley = 1.1;
         this.alert('slam');
         break;
       }
@@ -392,11 +453,12 @@ export class Leviathan extends Boss {
         this.cruise(want, 2.7, haste, dt);
         if (this.volley <= 0 && p.alive) this.barrage();
         if (this.t > 0) break;
-        if (p.alive && dist > 4 && dist < LUNGE.length && chance(0.62) && this.world.nav.clear(this.x, this.z, p.x, p.z, 0.6, true)) {
+        if (!p.alive || !this.eager || this.t < -PATIENCE) this.dive();
+        else if (dist > 4 && dist < LUNGE.length && this.world.nav.clear(this.x, this.z, p.x, p.z, 0.6, true)) {
           this.state = 'aim';
           this.t = LUNGE.windup * (rage ? 0.88 : 1);
           this.alert('charge');
-        } else this.dive();
+        }
         break;
       }
 
@@ -420,8 +482,7 @@ export class Leviathan extends Boss {
         // Si se pasa de largo por el borde, sigue hacia abajo.
         if (grid.hollow(this.x, this.z)) this.dive();
         else if (this.t <= 0) {
-          this.state = 'prowl';
-          this.t = rand(1.6, 3);
+          this.stalk(rand(1.2, 2.4), rage ? 0.7 : 0.45);
           this.volley = Math.min(this.volley, 0.8);
         }
         break;
@@ -429,9 +490,7 @@ export class Leviathan extends Boss {
       case 'stun':
         this.drive(0, 0, 10, dt);
         this.elevation = damp(this.elevation, 0, 8, dt);
-        if (this.t > 0) break;
-        this.state = 'prowl';
-        this.t = rand(1.4, 2.4);
+        if (this.t <= 0) this.stalk(rand(1.4, 2.4), 0.4);
         break;
 
       case 'dive':
@@ -466,6 +525,13 @@ export class Leviathan extends Boss {
         this.t = 0.25;
         break;
     }
+  }
+
+  /** Vuelve a rondar durante `time` segundos; `again` = probabilidad de que acabe embistiendo. */
+  private stalk(time: number, again: number): void {
+    this.state = 'prowl';
+    this.t = time;
+    this.eager = chance(again);
   }
 
   /** Avanza por el suelo girando poco a poco; sobre el foso nada a ras del plasma. */

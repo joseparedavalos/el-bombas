@@ -253,7 +253,10 @@ export class Effects {
           this.shake(0.55, r.x, r.z);
           break;
         case 'burst':
-          if (!r.boss) {
+          if (r.part) {
+            this.puff(Puff.Glow, r.x, r.midY + 0.7, r.z, 0.9, 1.6, 0.14, r.tint);
+            this.sparks(r.x, r.midY + 0.6, r.z, 10, 7, 0.3, r.tint);
+          } else if (!r.boss) {
             const [x, z] = [r.x + s * 0.95, r.z + c * 0.95];
             this.puff(Puff.Glow, x, 1.1, z, 0.3, 0.55, 0.08, r.tint);
             this.sparks(x, 1.1, z, 3, 5, 0.16, r.tint, s * 6, 0, c * 6);
