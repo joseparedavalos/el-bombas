@@ -1,8 +1,9 @@
 import { CELL, PAL } from '../../game/config';
 import { COLS, HALF_D, HALF_W, Tile } from '../../game/level';
-import type { Level, Prop, PropKind } from '../../game/level';
+import type { CityProp, Level, Prop, PropKind } from '../../game/level';
 import { seeded } from '../../game/math';
 import type { Kit, V3 } from '../Kit';
+import { STATION_MODELS } from './stationProps';
 
 /*
  * Objetos fijos del mapa. Cada uno se dibuja centrado en su huella y ocupa
@@ -346,6 +347,8 @@ const holoarbol: Model = (k) => {
   k.cyl(0.32, 0.32, 0.06, 20, { color: 0x9affd0, glow: 3.4, at: [0, 1.07, 0] });
 };
 
-export const PROP_MODELS: Record<PropKind, Model> = {
+const CITY_MODELS: Record<CityProp, Model> = {
   generador, edificio, expendedora, quiosco, coche, nave, barrera, horno, crisol, contenedor, arbol, holoarbol,
 };
+
+export const PROP_MODELS: Record<PropKind, Model> = { ...CITY_MODELS, ...STATION_MODELS };

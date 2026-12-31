@@ -13,14 +13,19 @@ export interface Cell {
 
 const PAD = 6;
 
-/** Lienzo donde se van colocando dibujos en blanco por estantes; cada uno se tiñe luego por vértice. */
+interface Piece {
+  key: string;
+  w: number;
+  h: number;
+  draw: (g: Ctx, w: number, h: number) => void;
+}
+
+/** Lienzo de dibujos en blanco; cada uno se tiñe luego por vértice. Se reparten por estantes, de más alto a más bajo. */
 export class Atlas {
   private readonly canvas: HTMLCanvasElement;
   private readonly g: Ctx;
   private readonly cells = new Map<string, Cell>();
-  private x = PAD;
-  private y = PAD;
-  private shelf = 0;
+  private readonly pending: Piece[] = [];
 
   constructor(private readonly w: number, private readonly h: number) {
     [this.canvas, this.g] = makeCanvas(w, h);
@@ -28,28 +33,36 @@ export class Atlas {
     this.g.fillRect(0, 0, w, h);
   }
 
-  add(key: string, w: number, h: number, draw: (g: Ctx, w: number, h: number) => void): this {
-    if (this.x + w + PAD > this.w) {
-      this.x = PAD;
-      this.y += this.shelf + PAD * 2;
-      this.shelf = 0;
-    }
-    if (this.y + h + PAD > this.h) throw new Error(`No cabe «${key}» en el atlas`);
-    const { g } = this;
-    g.save();
-    g.translate(this.x, this.y);
-    g.beginPath();
-    g.rect(0, 0, w, h);
-    g.clip();
-    g.fillStyle = g.strokeStyle = '#fff';
-    draw(g, w, h);
-    g.restore();
-    this.cells.set(key, {
-      u0: this.x / this.w, v0: 1 - this.y / this.h, u1: (this.x + w) / this.w, v1: 1 - (this.y + h) / this.h, aspect: w / h,
-    });
-    this.x += w + PAD * 2;
-    this.shelf = Math.max(this.shelf, h);
+  add(key: string, w: number, h: number, draw: Piece['draw']): this {
+    this.pending.push({ key, w, h, draw });
     return this;
+  }
+
+  /** Coloca y dibuja lo que se haya añadido. Una sola vez: al pedir la primera celda ya tiene que estar todo. */
+  private pack(): void {
+    let x = PAD;
+    let y = PAD;
+    let shelf = 0;
+    const { g } = this;
+    for (const { key, w, h, draw } of this.pending.splice(0).sort((a, b) => b.h - a.h)) {
+      if (x + w + PAD > this.w) {
+        x = PAD;
+        y += shelf + PAD * 2;
+        shelf = 0;
+      }
+      if (y + h + PAD > this.h) throw new Error(`No cabe «${key}» en el atlas`);
+      g.save();
+      g.translate(x, y);
+      g.beginPath();
+      g.rect(0, 0, w, h);
+      g.clip();
+      g.fillStyle = g.strokeStyle = '#fff';
+      draw(g, w, h);
+      g.restore();
+      this.cells.set(key, { u0: x / this.w, v0: 1 - y / this.h, u1: (x + w) / this.w, v1: 1 - (y + h) / this.h, aspect: w / h });
+      x += w + PAD * 2;
+      shelf = Math.max(shelf, h);
+    }
   }
 
   /** Texto a todo lo ancho y alto de la celda, con las letras separadas. */
@@ -82,6 +95,7 @@ export class Atlas {
   }
 
   get(key: string): Cell {
+    if (this.pending.length) this.pack();
     const c = this.cells.get(key);
     if (!c) throw new Error(`El atlas no tiene «${key}»`);
     return c;

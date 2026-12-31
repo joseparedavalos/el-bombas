@@ -1,5 +1,6 @@
 import { CELL } from './config';
 import { ciudad } from './maps/ciudad';
+import { estacion } from './maps/estacion';
 
 /** Lo que ocupa una celda. `Void` no tiene suelo: el abismo, un canal de lava, un estanque… */
 export const enum Solid {
@@ -20,21 +21,40 @@ export const enum Tile {
   Bridge = 4,
 }
 
-export type LevelId = 'ciudad';
+export type LevelId = 'ciudad' | 'estacion';
 
-export type SectorId = 'plaza' | 'neon' | 'helipuerto' | 'fundicion' | 'muelles' | 'jardin';
+export type CitySector = 'plaza' | 'neon' | 'helipuerto' | 'fundicion' | 'muelles' | 'jardin';
+export type StationSector = 'hangar' | 'montaje' | 'solar' | 'criolab' | 'nucleo';
+export type SectorId = CitySector | StationSector;
 
-export type PropKind =
+export type CityProp =
   | 'generador' | 'edificio' | 'expendedora' | 'quiosco' | 'coche' | 'nave' | 'barrera'
   | 'horno' | 'crisol' | 'contenedor' | 'arbol' | 'holoarbol';
+export type StationProp = 'brazo' | 'prensa' | 'panel' | 'antena' | 'capsula' | 'tanque' | 'bobina' | 'consola';
+export type PropKind = CityProp | StationProp;
 
 /** De qué son los canales y estanques de un distrito. */
-export type LiquidKind = 'lava' | 'water';
+export type LiquidKind = 'lava' | 'water' | 'coolant' | 'plasma';
+
+/** Hacia dónde lleva una cinta transportadora lo que tenga encima. */
+export const enum Flow {
+  None = 0,
+  North = 1,
+  East = 2,
+  South = 3,
+  West = 4,
+}
+const FLOWS: Record<string, Flow> = { '^': Flow.North, '>': Flow.East, 'v': Flow.South, '<': Flow.West };
+/** Dirección (x, z) de cada sentido. */
+export const FLOW_DIR: Record<Flow, readonly [number, number]> = {
+  [Flow.None]: [0, 0], [Flow.North]: [0, -1], [Flow.East]: [1, 0], [Flow.South]: [0, 1], [Flow.West]: [-1, 0],
+};
 
 /*
  * Los mapas (carpeta `maps/`) se dibujan con texto, un carácter por celda de 1,5 m:
  *
- *   ' ' abismo    '.' suelo    ':' suelo secundario (aceras, rejillas…)    '~' lava o agua
+ *   ' ' abismo    '.' suelo    ':' suelo secundario (aceras, rejillas…)    '~' lava, agua…
+ *   '^' '>' 'v' '<' cinta transportadora, según hacia dónde avanza
  *
  * Las mayúsculas son objetos macizos: cada grupo de letras iguales que se tocan
  * es un solo objeto. Dos letras para lo mismo permiten ponerlos pegados.
@@ -55,6 +75,14 @@ const PROPS: Record<string, { kind: PropKind; top: number }> = {
   D: { kind: 'contenedor', top: 2 },
   T: { kind: 'arbol', top: 1.1 },
   S: { kind: 'holoarbol', top: 1.6 },
+  A: { kind: 'brazo', top: 1.3 },
+  R: { kind: 'prensa', top: 2.2 },
+  P: { kind: 'panel', top: 1.15 },
+  L: { kind: 'antena', top: 1.7 },
+  Q: { kind: 'capsula', top: 2.3 },
+  W: { kind: 'tanque', top: 2 },
+  O: { kind: 'bobina', top: 2.4 },
+  X: { kind: 'consola', top: 1.05 },
 };
 
 /** Tamaño de todos los mapas, en celdas. Par, para que haya una esquina de celda justo en el origen del mundo. */
@@ -144,6 +172,8 @@ export interface Level {
   readonly sectorOf: Uint8Array;
   /** Altura de los objetos fijos. */
   readonly top: Float32Array;
+  /** Cintas transportadoras: un `Flow` por celda. */
+  readonly flow: Uint8Array;
   readonly sectors: readonly Sector[];
   readonly bridges: readonly Bridge[];
   readonly props: readonly Prop[];
@@ -161,6 +191,7 @@ const build = (level: LevelPlan, order: number): Level => {
   const tile = new Uint8Array(n);
   const sectorOf = new Uint8Array(n).fill(NO_SECTOR);
   const top = new Float32Array(n);
+  const flow = new Uint8Array(n);
   const props: Prop[] = [];
 
   const sectors = level.sectors.map(({ id, name, color, at: [c0, r0], liquid = 'lava', plan }, index): Sector => {
@@ -180,6 +211,7 @@ const build = (level: LevelPlan, order: number): Level => {
           continue;
         }
         tile[i] = ch === ':' ? Tile.Side : Tile.Main;
+        flow[i] = FLOWS[ch] ?? Flow.None;
         const p = PROPS[ch];
         ground[i] = p ? Solid.Block : Solid.Empty;
         if (!p) {
@@ -256,11 +288,11 @@ const build = (level: LevelPlan, order: number): Level => {
   const exit = c < 0 ? null : {
     x: (c + 0.5) * CELL - HALF_W, z: (r + 0.5) * CELL - HALF_D, sector: sectors[sectorOf[r * COLS + c]!]!,
   };
-  return { index: order, id: level.id, name: level.name, ground, tile, sectorOf, top, sectors, bridges, props, route, exit };
+  return { index: order, id: level.id, name: level.name, ground, tile, sectorOf, top, flow, sectors, bridges, props, route, exit };
 };
 
 /** Los niveles, en el orden en que se juegan. */
-export const LEVELS: readonly Level[] = [ciudad].map(build);
+export const LEVELS: readonly Level[] = [ciudad, estacion].map(build);
 
 /** Oleadas que tiene una vuelta completa a todos los niveles. */
 export const WAVES_PER_LAP = LEVELS.reduce((n, l) => n + l.route.length, 0);

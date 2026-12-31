@@ -16,6 +16,7 @@ import type { Texture } from 'three';
 import { UI } from '../ui/UI';
 import type { Option } from '../ui/UI';
 import { LEVELS } from './level';
+import type { Level } from './level';
 import { damp } from './math';
 import { load, loadBest, save } from './storage';
 import { TimeFlow } from './TimeFlow';
@@ -46,6 +47,8 @@ export class Game {
   private readonly draw: DrawList;
   private readonly bot = new Autopilot(0.12);
   private readonly idle = idleIntent();
+  /** Escenarios ya construidos: cada nivel se levanta la primera vez que hace falta. */
+  private readonly sceneries = new Map<Level, Scenery>();
   private phase: Phase = 'menu';
   private last = 0;
   private dyingFor = 0;
@@ -74,8 +77,9 @@ export class Game {
   }
 
   private constructor(
-    readonly world: World, readonly stage: Stage, private readonly scenery: Scenery, noise: Texture, root: HTMLElement,
+    readonly world: World, readonly stage: Stage, private scenery: Scenery, private readonly noise: Texture, root: HTMLElement,
   ) {
+    this.sceneries.set(scenery.level, scenery);
     this.draw = new DrawList(noise);
     stage.scene.add(world.scene, this.draw.root);
     this.effects = new Effects(world, stage, this.flow, noise);
@@ -156,8 +160,21 @@ export class Game {
     this.flow.reset();
     this.effects.clear();
     this.world.reset(demo, fromWave);
+    this.showLevel(this.world.grid.level);
     this.stage.setMood(MOODS[this.world.sectors.current.id], 1);
     this.stage.rig.settle();
+  }
+
+  /** Deja a la vista el escenario de un nivel. */
+  private showLevel(level: Level): void {
+    let next = this.sceneries.get(level);
+    if (!next) {
+      next = new Scenery(this.stage, level, this.world.sectors.spansOf(level), this.noise);
+      this.sceneries.set(level, next);
+      this.stage.scene.add(next.root);
+    }
+    for (const s of this.sceneries.values()) s.root.visible = s === next;
+    this.scenery = next;
   }
 
   pause(): void {

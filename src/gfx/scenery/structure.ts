@@ -10,6 +10,7 @@ export const EDGE = Object.fromEntries(LEVELS.flatMap((l) => l.sectors).map((s) 
 
 const BODY: Record<SectorId, number> = {
   plaza: 0x4a5668, neon: 0x4d4560, helipuerto: 0x566475, fundicion: 0x5b463c, muelles: 0x565c50, jardin: 0x5f7370,
+  hangar: 0x6d7888, montaje: 0x5d644e, solar: 0x4d5a76, criolab: 0x6c8292, nucleo: 0x534a6e,
 };
 
 const DEEP = { color: 0x171d28, metal: 0.55, rough: 0.6 } as const;

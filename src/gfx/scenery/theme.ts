@@ -3,11 +3,17 @@ import type { Level, LevelId, Sector } from '../../game/level';
 import type { Kit } from '../Kit';
 import type { SurfaceMaterial } from '../materials';
 import type { Stage } from '../Stage';
+import { buildBeltRails } from './Belts';
 import { City } from './City';
 import { cityExtras } from './cityExtras';
 import { buildDecks } from './decor';
 import { Finish } from './floorLayers';
-import { buildPylons } from './structure';
+import { Look } from './Signs';
+import type { Sign } from './Signs';
+import { Space } from './Space';
+import { buildKeel } from './stationDecor';
+import { stationExtras } from './stationExtras';
+import { buildPylons, EDGE } from './structure';
 
 /** Lo que se ve allá abajo. Acompaña a la cámara: `update` recibe el punto que mira. */
 export interface Backdrop {
@@ -30,6 +36,8 @@ export interface Theme {
   backdrop(stage: Stage): Backdrop;
   /** Lo que sostiene un distrito y se pierde hacia abajo. */
   support(k: Kit, level: Level, sector: Sector): void;
+  /** Rótulos sueltos, además de los que lleve cada edificio. */
+  readonly signs: readonly Sign[];
   readonly extras: ExtrasMaker;
 }
 
@@ -41,6 +49,32 @@ export const THEMES: Record<LevelId, Theme> = {
       buildPylons(k, sector);
       buildDecks(k, level, sector);
     },
+    signs: [
+      { key: 'logo', x: 9.2, y: 2.75, z: -15.3, w: 8.6, tilt: 0.62, color: 0xffa62e, gain: 1.35, look: Look.Holo },
+      { key: 'PISTA 3', x: 20.2, y: 6.5, z: -45.4, w: 4.4, tilt: 0.5, color: EDGE.helipuerto, gain: 1.4, look: Look.Holo },
+      { key: 'CARGA', x: -44, y: 6.2, z: -14.2, w: 4, tilt: 0.55, color: EDGE.muelles, gain: 1.4 },
+      { key: 'VIVERO', x: -18.6, y: 3.1, z: 31.4, w: 3, tilt: 0.6, color: EDGE.jardin, gain: 1.3 },
+      { key: '¡CALIENTE!', x: -7.5, y: 2.75, z: -40.2, w: 3.2, tilt: 0.5, color: EDGE.fundicion, gain: 1.3 },
+    ],
     extras: cityExtras,
+  },
+  estacion: {
+    finishes: [Finish.Plate, Finish.Hull, Finish.Cell, Finish.Cryo, Finish.Core],
+    backdrop: (stage) => new Space(stage.haze, stage.cityGlow),
+    support(k, level, sector) {
+      buildKeel(k, sector);
+      buildBeltRails(k, level, sector);
+    },
+    signs: [
+      { key: 'HANGAR 7', x: -37.5, y: 7.2, z: 13.7, w: 7.4, tilt: 0.5, color: EDGE.hangar, gain: 1.3, look: Look.Holo },
+      { key: 'EN MARCHA', x: -4.6, y: 5.1, z: 16.2, w: 4.6, tilt: 0.55, color: EDGE.montaje, gain: 1.4 },
+      { key: 'LÍNEA 04', x: 13.4, y: 5.1, z: 16.2, w: 4.2, tilt: 0.55, color: 0xffae1c, gain: 1.4 },
+      { key: '¡METEOROS!', x: 54.8, y: 4.2, z: -8, w: 4.6, tilt: 0.5, color: 0xff5a30, gain: 1.4, look: Look.Holo },
+      { key: 'CRIOLAB', x: 36, y: 4.6, z: -45.6, w: 5.2, tilt: 0.5, color: EDGE.criolab, gain: 1.2, look: Look.Holo },
+      { key: '−196 °C', x: 27.6, y: 3.9, z: -45.4, w: 2.9, tilt: 0.55, color: 0x6fd8ff, gain: 1.3 },
+      { key: '¡PELIGRO!', x: 44.6, y: 3.9, z: -45.4, w: 3.1, tilt: 0.55, color: 0xffb02e, gain: 1.3 },
+      { key: 'REACTOR', x: -19.5, y: 5.4, z: -44.2, w: 6.4, tilt: 0.5, color: EDGE.nucleo, gain: 1.5, look: Look.Holo },
+    ],
+    extras: stationExtras,
   },
 };

@@ -43,6 +43,11 @@ const ACCENTS: Record<SectorId, Accent> = {
   fundicion: { key: 1, wave: 'sawtooth', arp: [0, 0, -1, 1, 0, -1, 0, 2, 0, 0, -1, 1, 3, -1, 2, 1], clang: true },
   muelles: { key: -2, wave: 'square', arp: [0, -1, -1, 2, -1, -1, 3, -1, 1, -1, -1, 2, -1, 3, -1, 2] },
   jardin: { key: 7, wave: 'sine', arp: [3, 2, 1, 0, 3, 1, 2, 0, 3, 2, 1, 2, 3, 0, 2, 1] },
+  hangar: { key: -4, wave: 'sawtooth', arp: [0, -1, 0, 2, -1, 0, 3, -1, 0, -1, 0, 2, -1, 1, 3, 2] },
+  montaje: { key: -2, wave: 'square', arp: [0, 0, 1, 0, 2, 0, 1, 0, 0, 0, 1, 0, 3, 0, 2, 0], clang: true },
+  solar: { key: 3, wave: 'triangle', arp: [0, 1, 2, 3, 2, 1, 0, -1, 1, 2, 3, 2, 1, 0, -1, 2] },
+  criolab: { key: 6, wave: 'sine', arp: [3, -1, 2, -1, 3, -1, 1, 2, 3, -1, 0, -1, 2, 3, 1, -1] },
+  nucleo: { key: -5, wave: 'sawtooth', arp: [0, 1, 0, 3, 0, 2, 0, 1, 0, 3, 0, 2, 1, 0, 3, 2] },
 };
 
 /**

@@ -57,6 +57,11 @@ const LOCALS: Record<SectorId, readonly MinionKind[]> = {
   fundicion: ['tank', 'spider', 'kamikaze'],
   muelles: ['ghost', 'sniper', 'hound'],
   jardin: ['medic', 'hound', 'spider'],
+  hangar: ['drone', 'hound', 'cyborg'],
+  montaje: ['cyborg', 'tank', 'kamikaze'],
+  solar: ['sniper', 'hound', 'turret'],
+  criolab: ['ghost', 'spider', 'medic'],
+  nucleo: ['tank', 'ghost', 'spider'],
 };
 const EVERYONE = Object.keys(COST) as MinionKind[];
 

@@ -22,4 +22,10 @@ export const MOODS: Record<SectorId, Mood> = {
   fundicion: { haze: 0x26110c, sky: 0xffc09a, ground: 0x4c1c0a, fill: 0.8, sun: 0xffdcc0, key: 2.2, city: 0xff7a2c },
   muelles: { haze: 0x1b1d1a, sky: 0xd8dcc4, ground: 0x3a3220, fill: 0.85, sun: 0xffeccb, key: 2.6, city: 0xffc04a },
   jardin: { haze: 0x092622, sky: 0xb4ffe0, ground: 0x123c30, fill: 0.8, sun: 0xeafff4, key: 1.85, city: 0x48ffb4 },
+
+  hangar: { haze: 0x0a1020, sky: 0xc0d2ff, ground: 0x2c2632, fill: 0.85, sun: 0xfff0de, key: 2.6, city: 0x5a94ff },
+  montaje: { haze: 0x0c111c, sky: 0xd4dcc0, ground: 0x2a2a1c, fill: 0.85, sun: 0xfff6dc, key: 2.45, city: 0x7fa8ff },
+  solar: { haze: 0x060c1e, sky: 0x9db8ff, ground: 0x141d3c, fill: 0.78, sun: 0xffffff, key: 3.1, city: 0x4f8cff },
+  criolab: { haze: 0x081722, sky: 0xc2f0ff, ground: 0x1c3a4a, fill: 0.9, sun: 0xe6faff, key: 2.05, city: 0x6fe0ff },
+  nucleo: { haze: 0x120a24, sky: 0xc9acff, ground: 0x38195a, fill: 0.85, sun: 0xeadfff, key: 2.05, city: 0xb060ff },
 };

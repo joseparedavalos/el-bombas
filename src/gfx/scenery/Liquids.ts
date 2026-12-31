@@ -1,15 +1,33 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, ShaderMaterial, UniformsLib, UniformsUtils } from 'three';
 import type { Texture } from 'three';
-import { CELL } from '../../game/config';
+import { CELL, PAL } from '../../game/config';
 import { COLS, HALF_D, HALF_W, ROWS, Tile, tileAt } from '../../game/level';
-import type { Level } from '../../game/level';
+import type { Level, LiquidKind } from '../../game/level';
 import { fxTime } from '../batches';
 
 /** Altura de la superficie: por debajo del bordillo. */
 const SURFACE = -0.42;
 const OVERLAP = 0.2;
 
-/** Lava de la fundición y agua del jardín, en una sola malla. */
+interface Look {
+  /** Rama del sombreador. */
+  code: number;
+  /** Luz con la que tiñe el suelo de la orilla, y con qué fuerza. */
+  glow: number;
+  gain: number;
+  /** Color de la pintura de la orilla; los que queman llevan franjas de peligro. */
+  line: number;
+  hot: boolean;
+}
+
+export const LIQUID: Record<LiquidKind, Look> = {
+  lava: { code: 0, glow: 0xff5a10, gain: 5, line: PAL.yellow, hot: true },
+  water: { code: 1, glow: 0x40ffc0, gain: 1.2, line: 0x7dffc4, hot: false },
+  coolant: { code: 2, glow: 0x6fe4ff, gain: 1.7, line: 0xa8f2ff, hot: false },
+  plasma: { code: 3, glow: 0xb458ff, gain: 4.2, line: PAL.yellow, hot: true },
+};
+
+/** Todos los canales y estanques de un nivel, en una sola malla. */
 export class Liquids {
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
 
@@ -22,7 +40,7 @@ export class Liquids {
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         if (tile[r * COLS + c] !== Tile.Liquid) continue;
-        const water = sectors[sectorOf[r * COLS + c]!]!.liquid === 'water' ? 1 : 0;
+        const { code } = LIQUID[sectors[sectorOf[r * COLS + c]!]!.liquid];
         const base = position.length / 3;
         for (const [dc, dr] of [[0, 0], [0, 1], [1, 1], [1, 0]] as const) {
           // En la orilla se mete un poco bajo el bordillo.
@@ -31,7 +49,7 @@ export class Liquids {
           position.push((c + dc) * CELL - HALF_W + ox, SURFACE, (r + dr) * CELL - HALF_D + oz);
           let around = 0;
           for (const [a, b] of [[-1, -1], [0, -1], [-1, 0], [0, 0]] as const) if (liquid(c + dc + a, r + dr + b)) around++;
-          kind.push(water, around === 4 ? 0 : 1);
+          kind.push(code, around === 4 ? 0 : 1);
         }
         index.push(base, base + 1, base + 2, base, base + 2, base + 3);
       }
@@ -72,6 +90,27 @@ export class Liquids {
             c = mix( vec3( 0.07, 0.010, 0.004 ), vec3( 0.85, 0.10, 0.010 ), smoothstep( 0.4, 0.68, heat ) );
             c += vec3( 1.5, 0.34, 0.03 ) * crack * 0.7;
             c = mix( c, vec3( 2.1, 0.74, 0.09 ), hot * hot );
+          } else if ( vKind.x > 2.5 ) {
+            // Plasma: filamentos que se retuercen sobre un fondo casi negro.
+            vec2 q = vW * 0.07;
+            vec2 warp = texture2D( uNoise, q * 0.8 + vec2( uTime * 0.021, -uTime * 0.017 ) ).rg - 0.5;
+            float a = texture2D( uNoise, q + warp * 0.55 - vec2( uTime * 0.012, uTime * 0.03 ) ).r;
+            float b = texture2D( uNoise, q * 1.7 - warp * 0.7 + vec2( uTime * 0.026, 0.0 ) ).g;
+            float thread = 1.0 - smoothstep( 0.0, 0.085, abs( a - b ) );
+            float core = 1.0 - smoothstep( 0.0, 0.022, abs( a - b ) );
+            c = mix( vec3( 0.022, 0.004, 0.060 ), vec3( 0.20, 0.03, 0.48 ), smoothstep( 0.38, 0.78, a * 0.6 + b * 0.4 ) );
+            c += vec3( 0.70, 0.18, 1.4 ) * thread * 0.42 + vec3( 1.4, 0.9, 2.1 ) * core * 0.5;
+            c += vec3( 0.7, 0.16, 1.5 ) * shore * shore * ( 0.45 + 0.15 * sin( uTime * 3.1 ) );
+          } else if ( vKind.x > 1.5 ) {
+            // Refrigerante: líquido azul con bancos de niebla helada que lo recorren.
+            float a = texture2D( uNoise, vW * 0.09 + vec2( uTime * 0.012, uTime * 0.007 ) ).r;
+            float b = texture2D( uNoise, vW * 0.17 - vec2( uTime * 0.016, uTime * 0.009 ) ).g;
+            float ripple = 1.0 - smoothstep( 0.0, 0.05, abs( a - b ) );
+            float mist = smoothstep( 0.42, 0.82, texture2D( uNoise, vW * 0.05 + vec2( uTime * 0.02, -uTime * 0.013 ) ).r * 0.7 + b * 0.3 + shore * 0.12 );
+            c = mix( vec3( 0.01, 0.07, 0.13 ), vec3( 0.03, 0.26, 0.40 ), a );
+            c += vec3( 0.30, 0.85, 1.0 ) * ripple * ( 0.16 + 0.3 * shore );
+            c = mix( c, vec3( 0.44, 0.66, 0.76 ), mist * 0.62 );
+            c += vec3( 0.25, 0.8, 1.0 ) * pow( shore, 3.0 ) * 0.34;
           } else {
             float a = texture2D( uNoise, vW * 0.11 + vec2( uTime * 0.021, uTime * 0.013 ) ).r;
             float b = texture2D( uNoise, vW * 0.13 - vec2( uTime * 0.017, -uTime * 0.019 ) ).g;

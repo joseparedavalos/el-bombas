@@ -8,10 +8,9 @@ import type { RGB } from '../batches';
 import { rgb } from '../color';
 import { bombGlyph } from '../textures';
 import { Atlas } from './atlas';
-import { EDGE } from './structure';
 import type { Mouth } from './structure';
 
-const enum Look {
+export const enum Look {
   /** Tubo de neón sobre panel oscuro. */
   Neon = 0,
   /** Holograma con líneas de barrido. */
@@ -27,9 +26,9 @@ const TEXTS = [
   'RAMEN 24H', 'HOTEL NOVA', 'BOMBAS', 'CIBERCLÍNICA', 'ARCADE', 'BAR ÓXIDO', 'KARAOKE', 'TALLER 9', 'FARMACIA', 'CHATARRA', 'CAFÉ CROMO', 'IMPLANTES',
 ] as const;
 
-const drawAtlas = (): Atlas => {
-  const a = new Atlas(1024, 1024);
-  a.add('logo', 760, 210, (g, w, h) => {
+/** Dibujos que no son un simple texto. */
+const GLYPHS: Record<string, (a: Atlas) => void> = {
+  logo: (a) => a.add('logo', 760, 210, (g, w, h) => {
     bombGlyph(g, h * 0.5, h * 0.54, h * 0.4);
     g.font = '900 120px "Arial Black", "Roboto", system-ui, sans-serif';
     g.textBaseline = 'middle';
@@ -37,8 +36,8 @@ const drawAtlas = (): Atlas => {
     g.translate(h * 1.06, h * 0.53);
     g.scale((w - h * 1.1) / width, 1.12);
     g.fillText('EL BOMBAS', 0, 0);
-  });
-  a.add('ojo', 170, 170, (g, s) => {
+  }),
+  ojo: (a) => a.add('ojo', 170, 170, (g, s) => {
     const c = s / 2;
     g.lineWidth = 9;
     g.beginPath();
@@ -49,17 +48,22 @@ const drawAtlas = (): Atlas => {
     g.beginPath();
     g.arc(c, c, s * 0.15, 0, TAU);
     g.fill();
-  });
-  for (const t of TEXTS) a.text(t, 380, 84, t);
-  a.text('PISTA 3', 300, 84, 'PISTA 3');
-  a.text('CARGA', 240, 84, 'CARGA');
-  a.text('VIVERO', 240, 84, 'VIVERO');
-  a.text('¡CALIENTE!', 300, 84, '¡CALIENTE!');
+  }),
+};
+
+const drawAtlas = (keys: Iterable<string>): Atlas => {
+  const a = new Atlas(1024, 1024);
+  for (const key of new Set(keys)) {
+    const glyph = GLYPHS[key];
+    if (glyph) glyph(a);
+    else a.text(key, Math.min(380, 60 + key.length * 36), 84, key);
+  }
   a.add('solido', 16, 16, (g, s) => g.fillRect(0, 0, s, s));
   return a;
 };
 
-interface Sign {
+export interface Sign {
+  /** Un dibujo de `GLYPHS`, o el texto tal cual. */
   key: string;
   x: number;
   y: number;
@@ -84,9 +88,11 @@ export class Signs {
   private readonly color: number[] = [];
   private readonly look: number[] = [];
   private readonly index: number[] = [];
-  private readonly atlas = drawAtlas();
+  private readonly atlas: Atlas;
 
-  constructor(level: Level, anisotropy: number, time: IUniform<number>, mouths: readonly Mouth[]) {
+  constructor(level: Level, plan: readonly Sign[], anisotropy: number, time: IUniform<number>, mouths: readonly Mouth[]) {
+    const shops = level.props.some((p) => p.kind === 'edificio');
+    this.atlas = drawAtlas([...plan.map((s) => s.key), ...(shops ? [...TEXTS, 'ojo'] : [])]);
     this.gates = { value: level.bridges.map(() => 0) };
     let n = 0;
     for (const p of level.props) {
@@ -107,11 +113,7 @@ export class Signs {
       }
       n++;
     }
-    this.sign({ key: 'logo', x: 9.2, y: 2.75, z: -15.3, w: 8.6, tilt: 0.62, color: 0xffa62e, gain: 1.35, look: Look.Holo });
-    this.sign({ key: 'PISTA 3', x: 20.2, y: 6.5, z: -45.4, w: 4.4, tilt: 0.5, color: EDGE.helipuerto, gain: 1.4, look: Look.Holo });
-    this.sign({ key: 'CARGA', x: -44, y: 6.2, z: -14.2, w: 4, tilt: 0.55, color: EDGE.muelles, gain: 1.4 });
-    this.sign({ key: 'VIVERO', x: -18.6, y: 3.1, z: 31.4, w: 3, tilt: 0.6, color: EDGE.jardin, gain: 1.3 });
-    this.sign({ key: '¡CALIENTE!', x: -7.5, y: 2.75, z: -40.2, w: 3.2, tilt: 0.5, color: EDGE.fundicion, gain: 1.3 });
+    for (const o of plan) this.sign(o);
     for (const m of mouths) this.gate(m);
 
     const g = new BufferGeometry();

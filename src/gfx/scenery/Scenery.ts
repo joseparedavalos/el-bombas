@@ -43,7 +43,7 @@ export class Scenery {
 
     this.floor = new Floor(level, makeFloorLayers(theme.finishes, stage.highDetail, anisotropy));
     this.backdrop = theme.backdrop(stage);
-    this.signs = new Signs(level, anisotropy, fxTime, mouths);
+    this.signs = new Signs(level, theme.signs, anisotropy, fxTime, mouths);
     this.bridges = new Bridges(level, spans, mat);
     this.root.add(
       this.floor.mesh, this.backdrop.root, new Liquids(level, noise).mesh,

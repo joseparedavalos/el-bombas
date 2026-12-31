@@ -1,6 +1,6 @@
 import { POWERS } from '../entities/PowerUp';
 import { Tile } from '../game/level';
-import type { SectorId } from '../game/level';
+import type { LiquidKind, SectorId } from '../game/level';
 import type { Best } from '../game/storage';
 import type { World } from '../game/World';
 import type { Stage } from '../gfx/Stage';
@@ -46,7 +46,13 @@ const PLACES: Record<SectorId, string> = {
   fundicion: 'Tíralos a la lava. Los canales se cruzan con DASH',
   muelles: 'Contenedores por todas partes: vigila las esquinas',
   jardin: 'El estanque se cruza con DASH',
+  hangar: 'Limpia cada módulo para tender el siguiente puente',
+  montaje: 'Las cintas te arrastran, y también a tus bombas',
+  solar: 'Atento al cielo: los meteoros golpean a todos',
+  criolab: 'El refrigerante se cruza con DASH',
+  nucleo: 'Tira a los robots al plasma del reactor',
 };
+const SPLASH: Record<LiquidKind, string> = { lava: '¡A LA LAVA!', water: '¡AL AGUA!', coolant: '¡CONGELADO!', plasma: '¡AL PLASMA!' };
 const TIPS: Record<number, string> = { 8: 'Élites dorados: siempre sueltan una mejora' };
 const BOSS_TIPS: Record<string, string> = {
   COLOSO: 'Haz que embista contra un muro',
@@ -270,7 +276,7 @@ export class UI {
       if (source === 'robot') texts.spawn(`+${num(points)}`, 'points', x, 1.2, z, 0.9 + Math.min(0.6, points / 4000));
       else if (source === 'fall') {
         const { grid, sectors } = this.world;
-        const where = grid.tile(x, z) !== Tile.Liquid ? '¡AL VACÍO!' : sectors.current.liquid === 'water' ? '¡AL AGUA!' : '¡A LA LAVA!';
+        const where = grid.tile(x, z) === Tile.Liquid ? SPLASH[sectors.current.liquid] : '¡AL VACÍO!';
         texts.spawn(`${where} +${num(points)}`, 'overload', x, 1.2, z, 0.85);
       }
       else if (source === 'chain') texts.chainBonus(points);

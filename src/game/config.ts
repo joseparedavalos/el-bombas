@@ -5,6 +5,8 @@
 
 /** Lado de una celda del mapa. El plano de los distritos está en `level.ts`. */
 export const CELL = 1.5;
+/** Velocidad a la que arrastran las cintas transportadoras. */
+export const BELT_SPEED = 2.2;
 
 export const PLAYER = {
   radius: 0.45,

@@ -3,7 +3,7 @@ import { POWERS } from '../entities/PowerUp';
 import type { Robot } from '../entities/robots/Robot';
 import { ROBOTS } from '../game/config';
 import { Tile } from '../game/level';
-import type { SectorId } from '../game/level';
+import type { LiquidKind, SectorId } from '../game/level';
 import { chance, clamp, clamp01, damp, easeOutCubic, rand, TAU } from '../game/math';
 import type { TimeFlow } from '../game/TimeFlow';
 import type { World } from '../game/World';
@@ -71,9 +71,24 @@ const WINDBLOWN = rgb(0xcfe6ff, 0.7);
 const DUSTY = rgb(0xffe0a0, 0.8);
 const PETAL = rgb(0xff9ac8, 0.9);
 const FIREFLY = rgb(0xaaffc0, 1.6);
+const WELD = rgb(0xffe08a, 2);
+const GRIT = rgb(0xbcd4ff, 1.1);
+const FROST = rgb(0xdaf6ff, 0.75);
+const PLASMA = rgb(0xc47aff, 1.7);
 
 /** Lo que flota en el aire de cada distrito: segundos entre partículas (con todo el detalle). */
-const AIR: Record<SectorId, number> = { plaza: 0.16, neon: 0.011, helipuerto: 0.05, fundicion: 0.045, muelles: 0.12, jardin: 0.07 };
+const AIR: Record<SectorId, number> = {
+  plaza: 0.16, neon: 0.011, helipuerto: 0.05, fundicion: 0.045, muelles: 0.12, jardin: 0.07,
+  hangar: 0.14, montaje: 0.06, solar: 0.05, criolab: 0.045, nucleo: 0.04,
+};
+
+/** Salpicadura de cada líquido: color, vapor y, si quema, a qué color se apagan sus llamas. */
+const SPLASH: Record<LiquidKind, { color: RGB; mist: RGB; burns?: RGB }> = {
+  lava: { color: FIRE, mist: SMOKE, burns: EMBER },
+  water: { color: SPRAY, mist: STEAM },
+  coolant: { color: FROST, mist: [0.3, 0.4, 0.45] },
+  plasma: { color: PLASMA, mist: [0.12, 0.07, 0.2], burns: rgb(0x7a1cff) },
+};
 
 const MAX_SCORCH = 26;
 const SCORCH_LIFE = 11;
@@ -350,7 +365,7 @@ export class Effects {
     });
   }
 
-  /** Algo se va por el borde: chapuzón en la lava o el agua, o nada más que un destello en el abismo. */
+  /** Algo se va por el borde: chapuzón en lo que llene el canal, o nada más que un destello en el abismo. */
   private plunge(x: number, z: number, size: number, tint: RGB): void {
     const { grid } = this.world;
     if (grid.tile(x, z) !== Tile.Liquid) {
@@ -358,21 +373,20 @@ export class Effects {
       this.sparks(x, -0.2, z, Math.round(10 * size) + 3, 4, 0.6, tint, 0, -6, 0);
       return;
     }
-    const lava = grid.level.sectors[grid.sector(x, z)]?.liquid === 'lava';
+    const { color, mist, burns } = SPLASH[grid.level.sectors[grid.sector(x, z)]!.liquid];
     const n = 0.6 + size;
     this.after(0.16, () => {
-      const color = lava ? FIRE : SPRAY;
       this.pulse(x, 0.02, z, size, size * 2 + 1.2, 0.5, color, 0.9, 0, false);
       this.sparks(x, 0, z, Math.round(16 * n), 6, 0.7, color, 0, 5, 0);
-      for (let i = 0; i < 5 * n; i++) this.smoke(x + rand(-0.4, 0.4), 0, z + rand(-0.4, 0.4), rand(-0.8, 0.8), rand(1.4, 3), rand(-0.8, 0.8), 0.3, 0.9, rand(0.6, 1), lava ? SMOKE : STEAM);
-      if (!lava) return;
+      for (let i = 0; i < 5 * n; i++) this.smoke(x + rand(-0.4, 0.4), 0, z + rand(-0.4, 0.4), rand(-0.8, 0.8), rand(1.4, 3), rand(-0.8, 0.8), 0.3, 0.9, rand(0.6, 1), mist);
+      if (!burns) return;
       for (let i = 0; i < 7 * n; i++) {
         this.particles.emit({
           kind: Puff.Fire, x: x + rand(-0.3, 0.3), y: -0.2, z: z + rand(-0.3, 0.3), vx: rand(-1.2, 1.2), vy: rand(1.5, 4), vz: rand(-1.2, 1.2),
-          life: rand(0.4, 0.8), size: 0.3 * n, sizeEnd: 0.75 * n, color: FIRE, colorEnd: EMBER, drag: 2.4,
+          life: rand(0.4, 0.8), size: 0.3 * n, sizeEnd: 0.75 * n, color, colorEnd: burns, drag: 2.4,
         });
       }
-      this.stage.lights.flash(x, 1, z, FIRE, 40 * n, 8, 0.5);
+      this.stage.lights.flash(x, 1, z, color, 40 * n, 8, 0.5);
     });
   }
 
@@ -573,6 +587,23 @@ export class Effects {
       case 'jardin':
         if (chance(0.55)) this.floating(Puff.Bit, rand(2.4, 4.5), [rand(-1.2, -0.3), rand(-0.9, -0.5), rand(-0.3, 0.5)], rand(3, 4.4), rand(0.045, 0.08), PETAL, PETAL);
         else this.floating(Puff.Glow, rand(0.4, 1.8), [rand(-0.5, 0.5), rand(-0.1, 0.3), rand(-0.5, 0.5)], rand(2, 3.6), rand(0.05, 0.09), FIREFLY, FIREFLY);
+        break;
+      case 'hangar':
+        this.floating(Puff.Glow, rand(0.4, 3.5), [rand(-0.25, 0.25), rand(-0.12, 0.12), rand(0.1, 0.5)], rand(3, 5), rand(0.02, 0.045), WINDBLOWN, WINDBLOWN);
+        break;
+      case 'montaje':
+        if (chance(0.4)) this.floating(Puff.Spark, rand(2, 4), [rand(-2, 2), rand(0.5, 2), rand(-1, 2)], rand(0.3, 0.6), 0.02, WELD, EMBER);
+        else this.floating(Puff.Glow, rand(0.3, 2), [rand(-0.3, 0.3), rand(0.2, 0.6), rand(-0.3, 0.3)], rand(2, 3.4), rand(0.02, 0.05), DUSTY, DUSTY);
+        break;
+      case 'solar':
+        // Micrometeoritos: cruzan a toda velocidad.
+        this.floating(Puff.Spark, rand(2, 8), [rand(9, 15), rand(-5, -3), rand(4, 7)], rand(0.4, 0.8), rand(0.012, 0.022), GRIT, GRIT);
+        break;
+      case 'criolab':
+        this.floating(Puff.Glow, rand(1.5, 4.5), [rand(-0.5, 0.2), rand(-0.9, -0.5), rand(-0.2, 0.4)], rand(3, 4.4), rand(0.025, 0.06), FROST, FROST);
+        break;
+      case 'nucleo':
+        this.floating(Puff.Glow, rand(-0.4, 1.4), [rand(-0.5, 0.5), rand(0.8, 2.2), rand(-0.5, 0.5)], rand(1.8, 3.2), rand(0.03, 0.07), PLASMA, VIOLET);
         break;
       default:
         this.ember();

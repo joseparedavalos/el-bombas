@@ -1,11 +1,14 @@
 import { ROBOTS } from '../game/config';
 import { COLS, HALF_D, HALF_W, ROWS, Solid, Tile } from '../game/level';
+import type { LiquidKind } from '../game/level';
 import type { World } from '../game/World';
 import { css, h } from './dom';
 
 /** Píxeles de lienzo por celda. */
 const S = 3;
 const EVERY = 0.09;
+
+const LIQUID: Record<LiquidKind, string> = { lava: '#ff6a10', water: '#0fb8a0', coolant: '#3fc4f0', plasma: '#a03cff' };
 
 /** Plano de la ciudad: distritos, puentes tendidos, destino, robots y El Bombas. */
 export class Minimap {
@@ -41,7 +44,7 @@ export class Minimap {
         const s = sectors[sectorOf[i]!]!;
         const goal = s === target;
         g.globalAlpha = t === Tile.Liquid ? 0.95 : ground[i] === Solid.Block ? 0.2 : goal ? 0.72 : 0.36;
-        g.fillStyle = t === Tile.Liquid ? (s.liquid === 'water' ? '#0fb8a0' : '#ff6a10') : css(s.color);
+        g.fillStyle = t === Tile.Liquid ? LIQUID[s.liquid] : css(s.color);
         g.fillRect(c * S, r * S, S, S);
       }
     }

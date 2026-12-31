@@ -3,10 +3,11 @@ import { COLS, HALF_D, HALF_W, NO_SECTOR, ROWS, Solid } from '../../game/level';
 import type { Level, Sector, SectorId } from '../../game/level';
 import { seeded, TAU } from '../../game/math';
 import type { Kit } from '../Kit';
+import { STATION_DECOR } from './stationDecor';
 import { EDGE } from './structure';
 
 /*
- * Lo que rodea a cada distrito sin que se pueda pisar. Solo al norte y a los
+ * Lo que rodea a cada distrito de la ciudad sin que se pueda pisar. Solo al norte y a los
  * lados: al sur taparía a los personajes. Todo cuelga de la ciudad de abajo.
  */
 
@@ -26,6 +27,8 @@ const beacon = (k: Kit, x: number, y: number, z: number, color = 0xff3a30): void
 };
 
 export const DECOR: Record<SectorId, (k: Kit) => void> = {
+  ...STATION_DECOR,
+
   plaza(k) {
     // Focos en las esquinas recortadas.
     for (const sx of [-1, 1]) {

@@ -1,13 +1,15 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardMaterial } from 'three';
 import type { WebGLProgramParametersWithUniforms } from 'three';
 import { CELL } from '../../game/config';
-import { COLS, HALF_D, HALF_W, ROWS, Solid, Tile, tileAt } from '../../game/level';
+import { COLS, Flow, HALF_D, HALF_W, ROWS, Solid, Tile, tileAt } from '../../game/level';
 import type { Level, SectorId } from '../../game/level';
 import { seeded } from '../../game/math';
 import type { RGB } from '../batches';
 import { rgb } from '../color';
-import { FLOOR_TILE, Finish } from './floorLayers';
+import { Finish } from './floorLayers';
 import type { FloorLayers } from './floorLayers';
+import { LIQUID } from './Liquids';
+import { FLOOR_TILE } from './paint';
 import { EDGE } from './structure';
 
 /** Acabado, tinte y color de las luces del suelo de cada distrito: [principal, secundario]. */
@@ -18,6 +20,11 @@ const LOOK: Record<SectorId, { main: Finish; side: Finish; tint: readonly [numbe
   fundicion: { main: Finish.Plate, side: Finish.Plate, tint: [1.02, 0.78, 0.66], light: 0xff7a2a },
   muelles: { main: Finish.Concrete, side: Finish.Concrete, tint: [1.0, 1.04, 0.9], light: 0xffd257 },
   jardin: { main: Finish.Hex, side: Finish.Hex, tint: [0.94, 1.06, 0.98], light: 0x54ffa6 },
+  hangar: { main: Finish.Hull, side: Finish.Hull, tint: [0.98, 0.98, 1.02], light: 0xff8a3a },
+  montaje: { main: Finish.Plate, side: Finish.Plate, tint: [1.06, 1.08, 0.88], light: 0xd8f23c },
+  solar: { main: Finish.Cell, side: Finish.Hull, tint: [0.86, 0.82, 0.78], light: 0x5f9aff },
+  criolab: { main: Finish.Cryo, side: Finish.Cryo, tint: [0.62, 0.68, 0.74], light: 0x4fc4e8 },
+  nucleo: { main: Finish.Core, side: Finish.Core, tint: [1.02, 0.98, 1.12], light: 0xb46bff },
 };
 
 /** PBR del suelo con todas sus capas en una sola textura: un material y una draw call para todo el mapa. */
@@ -81,12 +88,12 @@ interface Spill {
 
 const NEON = [0xff3fc8, 0x2fe6ff, 0xffb02e, 0x9a6bff, 0x46ffa0, 0xff5a4a] as const;
 
-const findSpills = ({ props }: Level): Spill[] => {
+const findSpills = (level: Level): Spill[] => {
   const out: Spill[] = [];
   const add = (x: number, z: number, r: number, hex: number, gain: number): void => {
     out.push({ x, z, r, color: rgb(hex, gain) });
   };
-  for (const p of props) {
+  for (const p of level.props) {
     const south = p.z + (p.d * CELL) / 2;
     const w = p.w * CELL;
     if (p.kind === 'generador') add(p.x, p.z, 3.6, 0x2ff0ff, 1.5);
@@ -94,6 +101,14 @@ const findSpills = ({ props }: Level): Spill[] => {
     else if (p.kind === 'expendedora') add(p.x, south, 2.6, NEON[(p.seed + 1) % 6]!, 1.6);
     else if (p.kind === 'quiosco') add(p.x, south, 3, NEON[(p.seed + 3) % 6]!, 1.8);
     else if (p.kind === 'horno') for (let x = -w / 2 + 1.1; x < w / 2; x += 2) add(p.x + x, south, 3.4, 0xff6a18, 3);
+    else if (p.kind === 'prensa') add(p.x, south, 3.6, 0xff7a20, 1.6);
+    else if (p.kind === 'brazo') add(p.x, p.z, 3.2, 0xd8f23c, 0.7);
+    else if (p.kind === 'antena') add(p.x, p.z, 4, 0x4f8cff, 1.1);
+    else if (p.kind === 'panel') for (let x = -w / 2 + 1.1; x < w / 2; x += 2) add(p.x + x, south, 2.2, 0x4f8cff, 1);
+    else if (p.kind === 'capsula') for (let x = -w / 2 + 0.8; x < w / 2; x += 1.6) add(p.x + x, south, 3, 0x7be8ff, 1.2);
+    else if (p.kind === 'tanque') add(p.x, p.z, 3.4, level.sectors[p.sector]!.color, 0.9);
+    else if (p.kind === 'bobina') add(p.x, p.z, 4.2, 0xb860ff, 1.9);
+    else if (p.kind === 'consola') add(p.x, south, 2.4, 0x9cf0c0, 0.8);
     else if (p.kind === 'edificio') for (let x = -w / 2 + 1; x < w / 2; x += 2.2) add(p.x + x, south, 4, NEON[(p.seed + 1) % 6]!, 1.5);
   }
   return out;
@@ -104,7 +119,7 @@ export class Floor {
   readonly mesh: Mesh<BufferGeometry, FloorMaterial>;
 
   constructor(level: Level, layers: FloorLayers) {
-    const { tile, sectorOf, sectors, ground, top } = level;
+    const { tile, flow, sectorOf, sectors, ground, top } = level;
     const position: number[] = [];
     const normal: number[] = [];
     const color: number[] = [];
@@ -154,7 +169,7 @@ export class Floor {
         }
       }
       if (edge) add(rgb(EDGE[id]), 0.9);
-      if (wet) add(liquid === 'water' ? rgb(0x40ffc0) : rgb(0xff5a10), liquid === 'water' ? wet * 1.2 : wet * 5);
+      if (wet) add(rgb(LIQUID[liquid].glow), wet * LIQUID[liquid].gain);
       return sum;
     };
 
@@ -162,7 +177,8 @@ export class Floor {
       for (let c = 0; c < COLS; c++) {
         const i = r * COLS + c;
         const t = tile[i];
-        if (t !== Tile.Main && t !== Tile.Side) continue;
+        // Las cintas transportadoras llevan su propia malla.
+        if ((t !== Tile.Main && t !== Tile.Side) || flow[i] !== Flow.None) continue;
         const look = LOOK[sectors[sectorOf[i]!]!.id];
         const base = position.length / 3;
         const k = 0.95 + rnd() * 0.1;

@@ -61,4 +61,37 @@ export const PROP_SHADES: Record<PropKind, (k: Kit, p: Prop, level: Level) => vo
     box(k, 0.2, 1.2, 0.2, 0.06, 1.1, 0);
   },
   holoarbol: (k) => drum(k, 0.6, 1, 0, 0.5, 0),
+
+  brazo: (k) => {
+    box(k, 2.8, 0.22, 2.8, 0, 0.12, 0);
+    drum(k, 1.1, 0.9, 0, 0.5, 0);
+  },
+  prensa: (k, p) => {
+    const [w, d] = [p.w * CELL, p.d * CELL];
+    box(k, w - 0.2, 0.9, d - 0.3, 0, 0.45, 0);
+    for (const s of [-1, 1]) box(k, 0.95, 2.7, d - 0.6, s * (w / 2 - 0.68), 1.4, 0);
+    box(k, w - 0.6, 0.5, d - 0.6, 0, 3.05, 0);
+  },
+  panel: (k, p) => {
+    k.box(p.w * CELL - 0.26, 0.06, p.d * CELL - 0.2, { color: 0, at: [0, 0.7, 0], rot: [0.32, 0, 0], bevel: 0 });
+  },
+  antena: (k) => {
+    box(k, 4.2, 0.3, 4.2, 0, 0.16, 0);
+    drum(k, 1.5, 1.3, 0, 0.68, 0);
+  },
+  capsula: (k, p) => {
+    const [w, d] = [p.w * CELL, p.d * CELL];
+    box(k, w - 0.24, 3, 0.6, 0, 1.55, -d / 2 + 0.5);
+    for (let i = 0; i < p.w; i++) drum(k, 0.52, 2.4, -w / 2 + ((i + 0.5) * w) / p.w, 1.3, 0.1);
+  },
+  tanque: (k) => {
+    box(k, 2.76, 0.2, 2.76, 0, 0.11, 0);
+    drum(k, 1.16, 1.8, 0, 1, 0);
+  },
+  bobina: (k) => {
+    box(k, 2.8, 0.3, 2.8, 0, 0.16, 0);
+    drum(k, 0.98, 0.6, 0, 0.6, 0);
+    drum(k, 0.74, 2.4, 0, 1.6, 0);
+  },
+  consola: (k, p) => box(k, p.w * CELL - 0.26, 0.86, 1.04, 0, 0.44, -0.08),
 };
