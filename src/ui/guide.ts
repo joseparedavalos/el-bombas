@@ -32,7 +32,7 @@ const ART: Record<Device, readonly { art: string; title: string; text: string }[
     },
     {
       art: '<rect class="mouse" x="8" y="4" width="30" height="46" rx="15"/><path class="press red" d="M24 5.500v19h12.500V19A13.500 13.500 0 0 0 24 5.500z"/><path class="split" d="M23 4v21M8 25h30"/><g class="key"><rect x="49" y="16" width="22" height="22" rx="4"/></g><text x="60" y="32" text-anchor="middle">E</text>',
-      title: 'DETONAR', text: 'Clic derecho o E',
+      title: 'DETONAR', text: 'Clic derecho o\u00a0E',
     },
     {
       art: '<g class="key"><rect x="5" y="17" width="70" height="22" rx="4"/></g><text x="40" y="32.500" text-anchor="middle">ESPACIO</text>',
