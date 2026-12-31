@@ -1,0 +1,471 @@
+import { Bomb, BombState } from '../entities/Bomb';
+import type { Robot } from '../entities/robots/Robot';
+import { SOLID_HEIGHT, Solid } from '../game/ArenaGrid';
+import { BOMB } from '../game/config';
+import { angleDelta, clamp, clamp01, invLerp, lerp } from '../game/math';
+import type { World } from '../game/World';
+import { Mark } from '../gfx/batches';
+import type { RGB } from '../gfx/batches';
+import { mixRgb, rgb } from '../gfx/color';
+import type { DrawList } from '../gfx/DrawList';
+
+export type BlastKind = 'bomb' | 'mega' | 'barrel' | 'kamikaze' | 'boss';
+
+export interface Blast {
+  kind: BlastKind;
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+  damage: number;
+  /** Eslabón dentro de la cadena: 0 = la que la inició. */
+  depth: number;
+  chain: number;
+  /** Robot al que iba pegada y daño ya calculado para él. */
+  host: Robot | null;
+  hostDamage: number;
+  /** Bombas fundidas en esta explosión (> 1 = ¡SOBRECARGA!). */
+  stacked: number;
+  playerDamage: number;
+  /** Color propio de los ataques enemigos. */
+  color?: RGB;
+}
+
+interface ChainInfo {
+  count: number;
+  kills: number;
+  x: number;
+  z: number;
+  last: number;
+}
+
+const CYAN = rgb(0x2ff0ff);
+const AMBER = rgb(0xffa51c);
+const RED = rgb(0xff1f2a, 1.2);
+const PINK = rgb(0xff48d0);
+const HOT = rgb(0xfff0b0, 1.2);
+
+/** Al acumular bombas en un robot el anillo crece para seguir siendo exacto. */
+const stackScale = (n: number): number => Math.min(1.4, 1 + 0.13 * (n - 1));
+
+export class BombSystem {
+  readonly list: Bomb[] = [];
+  private readonly pool: Bomb[] = [];
+  private readonly queue: { at: number; blast: Blast }[] = [];
+  private readonly chains = new Map<number, ChainInfo>();
+  private nextChain = 1;
+  private cooldown = 0;
+  /** Un toque durante la recarga del lanzador no se pierde. */
+  private buffered = 0;
+
+  constructor(private readonly world: World) {}
+
+  reset(): void {
+    for (const b of [...this.list]) this.release(b);
+    this.queue.length = 0;
+    this.chains.clear();
+    this.cooldown = this.buffered = 0;
+  }
+
+  /** Bombas en juego (en vuelo o armadas). */
+  get count(): number {
+    return this.list.length;
+  }
+
+  newChain(): number {
+    return this.nextChain++;
+  }
+
+  // ------------------------------------------------------------------ lanzar
+
+  requestThrow(): void {
+    this.buffered = 0.16;
+  }
+
+  private tryThrow(): void {
+    const p = this.world.player;
+    if (!p.alive) return;
+    if (this.count >= p.maxBombs) {
+      this.buffered = 0;
+      this.world.bus.emit('bomb:denied', {});
+      return;
+    }
+    this.buffered = 0;
+    this.cooldown = BOMB.throwCooldown;
+    const mega = p.megaBombs > 0;
+    if (mega) p.megaBombs--;
+    const b = this.pool.pop() ?? new Bomb();
+    b.launch(mega, mega ? BOMB.mega.radius : p.bombRadius, mega ? BOMB.mega.damage : BOMB.damage, BOMB.fuse);
+    if (!b.mesh.parent) this.world.scene.add(b.mesh);
+    const aim = this.world.aim;
+    b.target = aim.lock;
+    b.fromX = b.x = p.muzzle.x;
+    b.fromY = b.y = p.muzzle.y;
+    b.fromZ = b.z = p.muzzle.z;
+    b.toX = aim.point.x;
+    b.toZ = aim.point.z;
+    const dist = Math.hypot(b.toX - b.x, b.toZ - b.z);
+    b.flightTime = clamp(dist / 19, 0.17, 0.46);
+    b.arc = 0.35 + dist * 0.13;
+    this.list.push(b);
+    p.kick();
+    this.world.bus.emit('bomb:throw', { bomb: b, x: b.x, y: b.y, z: b.z, heading: p.heading });
+  }
+
+  // ---------------------------------------------------------------- detonar
+
+  /**
+   * Detona todo. Estalla al instante una bomba por grupo y el resto del grupo
+   * salta en cadena; las que siguen en el aire lo hacen al tocar su objetivo.
+   */
+  detonateAll(): void {
+    const now = this.world.time;
+    const live = this.list.filter((b) => b.triggerAt < 0);
+    if (live.length === 0) return;
+    this.world.bus.emit('bomb:detonate', { count: live.length });
+    const armed: Bomb[] = [];
+    for (const b of live) {
+      if (b.armed) armed.push(b);
+      else b.detonateOnLand = true;
+    }
+    armed.sort((a, b) => b.blastRadius + (b.host ? 1 : 0) - (a.blastRadius + (a.host ? 1 : 0)));
+    const seen = new Set<Bomb>();
+    let groups = 0;
+    for (const root of armed) {
+      if (seen.has(root)) continue;
+      seen.add(root);
+      const stack = [root];
+      for (let a = stack.pop(); a; a = stack.pop()) {
+        for (const o of armed) {
+          if (seen.has(o) || Math.hypot(o.x - a.x, o.z - a.z) > a.blastRadius) continue;
+          seen.add(o);
+          stack.push(o);
+          // Red de seguridad por si su robot la aleja antes de que llegue la cadena.
+          this.trigger(o, now + 0.5, 0, this.newChain(), true);
+        }
+      }
+      this.trigger(root, now + groups * 0.03, 0, this.newChain());
+      groups++;
+    }
+  }
+
+  private trigger(b: Bomb, at: number, depth: number, chain: number, fallback = false): void {
+    if (b.triggerAt >= 0 && b.triggerAt <= at) return;
+    b.triggerAt = at;
+    b.depth = depth;
+    b.chain = chain;
+    if (!fallback) b.fuse = Math.max(b.fuse, 0.01);
+  }
+
+  /** Programa una explosión ajena a las bombas (barriles, kamikazes). */
+  schedule(delay: number, blast: Blast): void {
+    this.queue.push({ at: this.world.time + delay, blast });
+  }
+
+  // --------------------------------------------------------------- simulación
+
+  update(dt: number): void {
+    const now = this.world.time;
+    this.cooldown = Math.max(0, this.cooldown - dt);
+    this.buffered = Math.max(0, this.buffered - dt);
+    if (this.buffered > 0 && this.cooldown === 0) this.tryThrow();
+
+    this.updateStacks();
+    for (const b of [...this.list]) {
+      if (b.state === BombState.Dead) continue;
+      b.age += dt;
+      if (b.state === BombState.Flying) {
+        this.fly(b, dt);
+        continue;
+      }
+      this.settle(b, dt);
+      b.fuse -= dt;
+      b.beep -= dt;
+      if (b.beep <= 0) {
+        const urgency = 1 - clamp01(b.fuse / BOMB.fuse);
+        b.beep = lerp(0.62, 0.065, Math.pow(urgency, 1.5));
+        b.mat.glow = 2.6;
+        this.world.bus.emit('bomb:beep', { bomb: b, urgency });
+      }
+      b.mat.glow = lerp(b.mat.glow, 0.75, 1 - Math.exp(-9 * dt));
+      if (b.triggerAt < 0 && b.fuse <= 0) this.trigger(b, now, 0, this.newChain());
+      if (b.triggerAt >= 0 && now >= b.triggerAt) this.explode(b);
+    }
+
+    for (let i = this.queue.length - 1; i >= 0; i--) {
+      const q = this.queue[i]!;
+      if (now < q.at) continue;
+      this.queue.splice(i, 1);
+      this.blast(q.blast);
+    }
+
+    for (const [id, c] of this.chains) {
+      if (now - c.last < 0.34) continue;
+      this.chains.delete(id);
+      if (c.count > 1) this.world.bus.emit('chain:end', { count: c.count, kills: c.kills, x: c.x, z: c.z });
+    }
+    this.watchPlayer();
+  }
+
+  private fly(b: Bomb, dt: number): void {
+    if (b.target) {
+      if (b.target.active) {
+        b.toX = b.target.x;
+        b.toZ = b.target.z;
+      } else b.target = null;
+    }
+    b.flight = Math.min(1, b.flight + dt / b.flightTime);
+    const t = b.flight;
+    b.x = lerp(b.fromX, b.toX, t);
+    b.z = lerp(b.fromZ, b.toZ, t);
+    const landY = b.target ? b.target.midY : 0.2;
+    b.y = lerp(b.fromY, landY, t) + b.arc * 4 * t * (1 - t);
+    b.mesh.position.set(b.x, b.y, b.z);
+    b.mesh.rotation.set(t * 9, b.spin, t * 5);
+
+    // Cualquier robot que se cruce se la lleva puesta.
+    for (const r of this.world.robots.list) {
+      if (!r.active) continue;
+      const near = Math.hypot(r.x - b.x, r.z - b.z) < r.radius + 0.2;
+      if ((near && t > 0.1 && b.y < r.midY + r.height * 0.55) || (t >= 1 && r === b.target)) {
+        this.stick(b, r);
+        return;
+      }
+    }
+    const solid = this.world.grid.solidAt(b.x, b.z);
+    const top = SOLID_HEIGHT[solid];
+    if (solid !== Solid.Empty && t > 0.2 && b.y < top + 0.12) {
+      const g = this.world.grid;
+      b.cell = g.index(g.col(b.x), g.row(b.z));
+      this.land(b, top + 0.2, 'block');
+    } else if (t >= 1) {
+      this.land(b, 0.2, 'ground');
+    }
+  }
+
+  private stick(b: Bomb, r: Robot): void {
+    b.host = r;
+    // Se clava en el lado por el que llegó, separándose de las que ya lleva.
+    let a = Math.atan2(b.fromX - r.x, b.fromZ - r.z) - r.heading;
+    for (let guard = 0; guard < 8; guard++) {
+      const taken = this.list.some((o) => o !== b && o.host === r && Math.abs(angleDelta(o.offA, a)) < 0.55);
+      if (!taken) break;
+      a += guard % 2 === 0 ? 0.7 * (guard + 1) : -0.7 * (guard + 1);
+    }
+    b.offA = a;
+    b.offR = r.radius * 0.78;
+    b.offY = r.height * 0.12;
+    this.land(b, b.y, 'robot');
+  }
+
+  private land(b: Bomb, y: number, on: 'robot' | 'ground' | 'block'): void {
+    b.state = BombState.Armed;
+    b.y = y;
+    b.mesh.rotation.set(0, b.spin, 0);
+    this.settle(b, 0);
+    this.updateStacks();
+    this.world.bus.emit('bomb:stick', { bomb: b, on });
+    if (b.detonateOnLand) this.trigger(b, this.world.time + 0.03, 0, this.newChain());
+  }
+
+  /** Mantiene la bomba pegada a su robot, posada en su caja o cayendo al suelo. */
+  private settle(b: Bomb, dt: number): void {
+    if (b.host) {
+      const r = b.host;
+      if (r.alive) {
+        const a = r.heading + b.offA;
+        b.x = r.x + Math.sin(a) * b.offR;
+        b.z = r.z + Math.cos(a) * b.offR;
+        b.y = r.midY + b.offY;
+        b.mesh.rotation.set(0.9 * Math.cos(a), a, -0.9 * Math.sin(a));
+      } else {
+        b.host = null;
+        b.mesh.rotation.set(0, b.spin, 0);
+      }
+    } else if (b.cell >= 0 && this.world.grid.cells[b.cell] === Solid.Empty) {
+      b.cell = -1;
+    }
+    if (!b.host && b.cell < 0 && b.y > 0.2) b.y = Math.max(0.2, b.y - dt * 7);
+    const pop = 1 + 0.5 * Math.max(0, 1 - (b.age - b.flightTime) * 7);
+    b.mesh.scale.setScalar((b.mega ? 1.7 : 1.12) * pop);
+    b.mesh.position.set(b.x, b.y, b.z);
+  }
+
+  private updateStacks(): void {
+    for (const b of this.list) {
+      let n = 1;
+      if (b.host) {
+        n = 0;
+        let widest = 0;
+        for (const o of this.list) {
+          if (o.host !== b.host || !o.armed) continue;
+          n++;
+          widest = Math.max(widest, o.radius);
+        }
+        b.host.attached = n;
+        b.blastRadius = Math.max(widest, b.radius) * stackScale(Math.max(1, n));
+      } else b.blastRadius = b.radius;
+    }
+  }
+
+  // --------------------------------------------------------------- explosiones
+
+  private explode(b: Bomb): void {
+    const host = b.host;
+    let stacked = 1;
+    let mega = b.mega;
+    let hostDamage = b.damage * BOMB.stuckBonus;
+    let damage = b.damage;
+    if (host) {
+      for (const o of [...this.list]) {
+        if (o === b || o.host !== host || !o.armed) continue;
+        stacked++;
+        mega ||= o.mega;
+        hostDamage += o.damage * BOMB.stuckBonus;
+        damage = Math.max(damage, o.damage);
+        this.release(o);
+      }
+      if (stacked > 1) {
+        const mult = 1 + BOMB.overload * (stacked - 1);
+        hostDamage *= host.boss ? Math.min(mult, BOMB.overloadBossMax) : mult;
+        this.world.bus.emit('overload', { count: stacked, robot: host });
+      }
+      host.attached = 0;
+    }
+    this.release(b);
+    this.blast({
+      kind: mega ? 'mega' : 'bomb',
+      x: b.x, y: b.y, z: b.z,
+      radius: b.blastRadius,
+      damage,
+      depth: b.depth,
+      chain: b.chain,
+      host, hostDamage, stacked,
+      playerDamage: BOMB.selfDamage,
+    });
+  }
+
+  blast(b: Blast): void {
+    const w = this.world;
+    const enemy = b.kind === 'boss';
+    w.bus.emit('blast', b);
+
+    const p = w.player;
+    if (Math.hypot(p.x - b.x, p.z - b.z) <= b.radius) p.hurt(b.playerDamage, b.x, b.z, !enemy && b.kind !== 'kamikaze');
+    w.crates.blast(b);
+    if (enemy) return;
+
+    let info = this.chains.get(b.chain);
+    if (!info) this.chains.set(b.chain, (info = { count: 0, kills: 0, x: b.x, z: b.z, last: 0 }));
+    info.count += b.stacked;
+    info.x = b.x;
+    info.z = b.z;
+    info.last = w.time;
+    if (info.count > 1 && b.depth > 0) w.bus.emit('chain:step', { count: info.count, x: b.x, z: b.z });
+
+    const mult = Math.min(1 + BOMB.chainDamage * b.depth, BOMB.chainDamageMax);
+    for (const r of [...w.robots.list]) {
+      if (!r.active) continue;
+      const d = Math.hypot(r.x - b.x, r.z - b.z);
+      let amount: number;
+      let blocked = false;
+      if (r === b.host) {
+        amount = b.hostDamage * mult;
+      } else {
+        if (d > b.radius + r.radius * 0.3) continue;
+        amount = b.damage * lerp(1, BOMB.edgeFalloff, clamp01(d / b.radius)) * mult;
+        if (r.blocks(b)) {
+          blocked = true;
+          amount *= 0.14;
+        }
+      }
+      if (r.damage(amount, b.x, b.z, b.depth, b.chain, blocked)) info.kills++;
+    }
+
+    for (const o of this.list) {
+      if (!o.armed || Math.hypot(o.x - b.x, o.z - b.z) > b.radius + 0.12) continue;
+      // La cadena manda sobre la red de seguridad de detonateAll.
+      if (o.triggerAt < 0 || o.triggerAt > w.time + BOMB.chainDelay) {
+        o.triggerAt = -1;
+        this.trigger(o, w.time + BOMB.chainDelay, b.depth + 1, b.chain);
+      }
+    }
+  }
+
+  /** Daño que ya tienen asegurado las bombas pegadas o en camino a un robot. */
+  promisedDamage(r: Robot): number {
+    let sum = 0;
+    let n = 0;
+    for (const b of this.list) {
+      if (b.host !== r && b.target !== r) continue;
+      if (b.host && b.host !== r) continue;
+      sum += b.damage * BOMB.stuckBonus;
+      n++;
+    }
+    return n > 1 ? sum * (1 + BOMB.overload * (n - 1)) : sum;
+  }
+
+  private watchPlayer(): void {
+    const p = this.world.player;
+    let level: 0 | 1 | 2 = 0;
+    if (p.alive) {
+      for (const b of this.list) {
+        if (!b.armed || Math.hypot(p.x - b.x, p.z - b.z) > b.blastRadius) continue;
+        level = b.fuse < BOMB.urgent + 0.15 || b.triggerAt >= 0 ? 2 : (Math.max(level, 1) as 1 | 2);
+        if (level === 2) break;
+      }
+      if (level < 2 && this.queue.some((q) => Math.hypot(p.x - q.blast.x, p.z - q.blast.z) < q.blast.radius)) level = 2;
+    }
+    if (level !== p.danger) {
+      p.danger = level;
+      this.world.bus.emit('player:danger', { level });
+    }
+  }
+
+  private release(b: Bomb): void {
+    b.state = BombState.Dead;
+    b.host = null;
+    b.target = null;
+    b.mesh.visible = false;
+    const i = this.list.indexOf(b);
+    if (i >= 0) this.list.splice(i, 1);
+    this.pool.push(b);
+  }
+
+  // ------------------------------------------------------------------- dibujo
+
+  draw(d: DrawList): void {
+    const t = this.world.time;
+    const p = this.world.player;
+    for (const b of this.list) {
+      const lamp = b.mega ? PINK : b.fuse < BOMB.urgent ? RED : AMBER;
+      if (b.state === BombState.Flying) {
+        d.glows.add(b.x, b.y, b.z, 0.85, lamp, 1.1);
+        d.stains.shadow(b.x, b.z, 0.32, 0.4);
+        continue;
+      }
+      d.glows.add(b.x, b.y + 0.1, b.z, 0.5 + 0.3 * b.mat.glow, lamp, 0.55 + 0.35 * b.mat.glow);
+      if (!b.host) d.stains.shadow(b.x, b.z, 0.42, 0.55);
+      // Varias bombas en un robot comparten un único anillo, el de la primera.
+      if (b.host && this.list.some((o) => o !== b && o.host === b.host && o.armed && this.list.indexOf(o) < this.list.indexOf(b))) continue;
+
+      const frac = clamp01(b.fuse / BOMB.fuse);
+      const urgent = b.fuse < BOMB.urgent;
+      let color = mixRgb(CYAN, AMBER, invLerp(0.94, 0.66, frac));
+      let pulse = 0;
+      if (urgent) {
+        const beat = 0.5 + 0.5 * Math.sin(t * lerp(16, 38, 1 - b.fuse / BOMB.urgent));
+        color = mixRgb(RED, HOT, beat * 0.25);
+        pulse = 0.35 + 0.65 * beat;
+      } else if (b.host && b.host.attached > 1) {
+        color = mixRgb(color, HOT, 0.45 + 0.25 * Math.sin(t * 12));
+        pulse = 0.18;
+      }
+      if (b.triggerAt >= 0) pulse = 1;
+      // Si el jugador está dentro, el relleno avisa aunque quede mecha.
+      const inside = p.alive && Math.hypot(p.x - b.x, p.z - b.z) < b.blastRadius;
+      if (inside && !urgent) pulse = Math.max(pulse, 0.2 + 0.12 * Math.sin(t * 9));
+      d.markers.ring(Mark.Bomb, b.x, b.z, b.blastRadius, color, 1, frac, pulse);
+    }
+  }
+}

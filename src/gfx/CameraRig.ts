@@ -1,0 +1,130 @@
+import { PerspectiveCamera, Vector3 } from 'three';
+import { ARENA } from '../game/config';
+import { clamp, damp, dampAngle, lerp } from '../game/math';
+
+const FOV = 40;
+const TAN = Math.tan((FOV / 2) * (Math.PI / 180));
+const PITCH = 54 * (Math.PI / 180);
+/** Alto y ancho mínimos (en metros, en el plano del jugador) que deben verse. */
+const VIEW_H = 15.6;
+const VIEW_W = 12.4;
+
+export type CameraMode = 'orbit' | 'follow' | 'death';
+
+/**
+ * Cámara cenital inclinada (54°). Sigue al jugador con suavidad, se adelanta
+ * hacia la mira y vibra según el "trauma" acumulado por las explosiones.
+ */
+export class CameraRig {
+  readonly camera = new PerspectiveCamera(FOV, 1, 1, 160);
+  mode: CameraMode = 'orbit';
+  /** Escala global de la vibración (accesibilidad). */
+  shakeScale = 1;
+  /** Hay controles táctiles en pantalla: el jugador no debe quedar debajo. */
+  thumbs = false;
+
+  private readonly focus = new Vector3();
+  private yaw = 0.5;
+  private pitch = 0.6;
+  private dist = 26;
+  private lookX = 0;
+  private lookZ = 0;
+  private trauma = 0;
+  private readonly kickV = new Vector3();
+  private time = 0;
+  private readonly glance = { x: 0, z: 0, t: 0, life: 0 };
+
+  /** Distancia que encuadra lo mismo en vertical y en horizontal. */
+  private frameDistance(): number {
+    return Math.max(VIEW_H / (2 * TAN), VIEW_W / (2 * TAN * this.camera.aspect));
+  }
+
+  get distance(): number {
+    return this.dist;
+  }
+
+  addTrauma(amount: number): void {
+    this.trauma = Math.min(1, this.trauma + amount);
+  }
+
+  /** Empujón seco en una dirección (retroceso, onda expansiva cercana). */
+  kick(dx: number, dz: number, amount: number): void {
+    this.kickV.x += dx * amount;
+    this.kickV.z += dz * amount;
+  }
+
+  /** Mira un momento hacia un punto de interés (llegada de un mini-jefe). */
+  glanceAt(x: number, z: number, seconds: number): void {
+    Object.assign(this.glance, { x, z, t: 0, life: seconds });
+  }
+
+  update(dt: number, target: { x: number; z: number }, aimX: number, aimZ: number): void {
+    this.time += dt;
+    const cam = this.camera;
+    const portrait = cam.aspect < 1;
+    const base = this.frameDistance();
+
+    if (this.mode === 'orbit') {
+      this.yaw += dt * 0.07;
+      this.pitch = damp(this.pitch, 0.68, 2, dt);
+      this.dist = damp(this.dist, portrait ? base * 1.02 : base * 1.22, 2, dt);
+      this.focus.x = damp(this.focus.x, target.x * 0.25, 1.2, dt);
+      this.focus.z = damp(this.focus.z, target.z * 0.25, 1.2, dt);
+    } else {
+      const death = this.mode === 'death';
+      this.yaw = dampAngle(this.yaw, 0, 3.4, dt);
+      this.pitch = damp(this.pitch, death ? 0.78 : PITCH, 3.4, dt);
+      this.dist = damp(this.dist, death ? base * 0.66 : base, death ? 1.6 : 3.4, dt);
+
+      // Adelanto hacia la mira, muy amortiguado para no marear.
+      const lead = death ? 0 : 0.24;
+      this.lookX = damp(this.lookX, (aimX - target.x) * lead, 4.5, dt);
+      this.lookZ = damp(this.lookZ, (aimZ - target.z) * lead, 4.5, dt);
+
+      const halfW = base * TAN * cam.aspect;
+      const maxX = Math.max(0, ARENA.halfW - halfW * 0.6);
+      const maxZ = ARENA.halfD - 5.4;
+      let fx = clamp(target.x + this.lookX, -maxX, maxX);
+      let fz = clamp(target.z + this.lookZ, -maxZ, maxZ);
+      // En vertical los pulgares tapan el tercio inferior; en horizontal, las
+      // esquinas. En ambos casos el encuadre aparta de ahí al jugador.
+      if (this.thumbs && portrait) fz = Math.min(fz + 3.1, ARENA.halfD - 4.3);
+      else if (this.thumbs) fx = clamp(fx, target.x - halfW * 0.3, target.x + halfW * 0.5);
+
+      const g = this.glance;
+      if (g.t < g.life) {
+        g.t += dt;
+        const w = Math.sin(Math.min(1, g.t / g.life) * Math.PI) * 0.6;
+        fx = lerp(fx, g.x, w);
+        fz = lerp(fz, g.z, w);
+      }
+      const follow = death ? 5 : 6.5;
+      this.focus.x = damp(this.focus.x, death ? target.x : fx, follow, dt);
+      this.focus.z = damp(this.focus.z, death ? target.z : fz, follow, dt);
+    }
+
+    this.trauma = Math.max(0, this.trauma - dt * 1.55);
+    this.kickV.multiplyScalar(Math.exp(-11 * dt));
+    const s = this.trauma * this.trauma * this.shakeScale;
+    const t = this.time * 34;
+    const sx = (Math.sin(t * 1.03) + Math.sin(t * 2.17 + 1.3) * 0.6) * s * 0.42;
+    const sy = (Math.sin(t * 1.31 + 4.1) + Math.sin(t * 1.93 + 2.2) * 0.6) * s * 0.42;
+    const roll = Math.sin(t * 0.87 + 0.7) * s * 0.022;
+
+    const fx = this.focus.x + sx + this.kickV.x * this.shakeScale;
+    const fz = this.focus.z + sy + this.kickV.z * this.shakeScale;
+    const ch = Math.cos(this.pitch) * this.dist;
+    cam.position.set(fx + Math.sin(this.yaw) * ch, Math.sin(this.pitch) * this.dist, fz + Math.cos(this.yaw) * ch);
+    cam.lookAt(fx, 0, fz);
+    cam.rotateZ(roll);
+    cam.updateMatrixWorld();
+  }
+
+  /** Olvida sacudidas y miradas de la partida anterior; la transición sigue siendo suave. */
+  settle(): void {
+    this.lookX = this.lookZ = 0;
+    this.trauma = 0;
+    this.kickV.set(0, 0, 0);
+    this.glance.life = 0;
+  }
+}

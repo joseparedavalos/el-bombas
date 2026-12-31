@@ -1,0 +1,505 @@
+import type { Texture } from 'three';
+import { POWERS } from '../entities/PowerUp';
+import type { Robot } from '../entities/robots/Robot';
+import { ROBOTS } from '../game/config';
+import { clamp, clamp01, damp, easeOutCubic, rand, TAU } from '../game/math';
+import type { TimeFlow } from '../game/TimeFlow';
+import type { World } from '../game/World';
+import type { Blast } from '../systems/BombSystem';
+import { Mark } from './batches';
+import type { RGB } from './batches';
+import { mixRgb, rgb } from './color';
+import { Debris } from './Debris';
+import type { DrawList } from './DrawList';
+import { Ghosts } from './Ghosts';
+import { Particles, Puff } from './Particles';
+import type { Stage } from './Stage';
+
+interface Pulse {
+  x: number;
+  y: number;
+  z: number;
+  /** Radio inicial y final. */
+  from: number;
+  to: number;
+  color: RGB;
+  age: number;
+  life: number;
+  alpha: number;
+  fill: number;
+  dome: boolean;
+  seed: number;
+}
+
+interface Scorch {
+  x: number;
+  z: number;
+  r: number;
+  age: number;
+  seed: number;
+}
+
+interface Delayed {
+  at: number;
+  run: () => void;
+}
+
+const FIRE: RGB = rgb(0xff7a1c, 1.25);
+const EMBER: RGB = rgb(0xff3a08);
+const SMOKE: RGB = [0.075, 0.074, 0.082];
+const SMOKE_LIGHT: RGB = [0.13, 0.13, 0.145];
+const DUST: RGB = [0.16, 0.155, 0.15];
+const WHITE: RGB = [1.6, 1.5, 1.3];
+const CYAN = rgb(0x2ff0ff);
+const GOLD = rgb(0xffc83a);
+const PINK = rgb(0xff48d0);
+const RED = rgb(0xff2430);
+const HOT = rgb(0xbfefff, 1.1);
+const STEEL: RGB = [0.24, 0.27, 0.33];
+const DARK: RGB = [0.05, 0.055, 0.07];
+const SUIT = rgb(0xff7a1a, 0.8);
+
+const MAX_SCORCH = 26;
+const SCORCH_LIFE = 11;
+
+/** Traduce los hechos de la simulación en luz, fuego, metralla y sacudidas. */
+export class Effects {
+  readonly particles: Particles;
+  readonly debris: Debris;
+  readonly ghosts: Ghosts;
+  /** Escala de cantidad de partículas según la gama del dispositivo. */
+  private readonly detail: number;
+  private readonly pulses: Pulse[] = [];
+  private readonly scorches: Scorch[] = [];
+  private readonly delayed: Delayed[] = [];
+  private hurt = 0;
+  private punch = 0;
+  private trail = 0;
+  /** Bajas muy seguidas: decide la duración del parón. */
+  private recentKills = 0;
+  private recentTimer = 0;
+  private drift = 0;
+
+  constructor(
+    private readonly world: World,
+    private readonly stage: Stage,
+    private readonly flow: TimeFlow,
+    noise: Texture,
+  ) {
+    this.detail = stage.highDetail ? 1 : 0.62;
+    this.particles = new Particles(stage.highDetail ? 2600 : 1500, noise);
+    stage.scene.add(this.particles.mesh);
+    this.debris = new Debris(stage.scene);
+    this.ghosts = new Ghosts(stage.scene, world.player.model.ghost);
+    this.subscribe();
+  }
+
+  clear(): void {
+    this.pulses.length = this.scorches.length = this.delayed.length = 0;
+    this.particles.clear();
+    this.debris.clear();
+    this.ghosts.clear();
+    this.stage.lights.clear();
+    this.hurt = this.punch = this.trail = this.recentKills = 0;
+  }
+
+  // --------------------------------------------------------------- por evento
+
+  private subscribe(): void {
+    const { bus, player } = this.world;
+    const { lights, rig } = this.stage;
+
+    bus.on('blast', (b) => this.explosion(b));
+
+    bus.on('bomb:throw', ({ x, y, z, heading, bomb }) => {
+      const s = Math.sin(heading);
+      const c = Math.cos(heading);
+      const color = bomb.mega ? PINK : FIRE;
+      this.puff(Puff.Glow, x, y, z, 0.5, 0.75, 0.09, color);
+      this.sparks(x, y, z, 7, 7, 0.3, color, s * 7, 1.5, c * 7);
+      for (let i = 0; i < 3; i++) this.smoke(x + s * 0.1, y, z + c * 0.1, s * rand(1, 3), rand(0.3, 1), c * rand(1, 3), 0.14, 0.42, rand(0.3, 0.5), SMOKE_LIGHT);
+      lights.flash(x, y + 0.4, z, color, 14, 5, 0.12);
+      rig.kick(-s, -c, 0.09);
+    });
+
+    bus.on('bomb:stick', ({ bomb: b, on }) => {
+      if (on === 'robot') {
+        this.sparks(b.x, b.y, b.z, 12, 6.5, 0.32, WHITE);
+        this.puff(Puff.Glow, b.x, b.y, b.z, 0.35, 0.8, 0.13, WHITE);
+      } else {
+        for (let i = 0; i < 4; i++) {
+          const a = rand(0, TAU);
+          this.smoke(b.x, b.y - 0.1, b.z, Math.sin(a) * 1.8, 0.4, Math.cos(a) * 1.8, 0.12, 0.36, 0.4, DUST);
+        }
+        this.sparks(b.x, b.y, b.z, 4, 3.5, 0.22, GOLD);
+      }
+    });
+
+    bus.on('overload', ({ count, robot }) => {
+      this.pulse(robot.x, 0.05, robot.z, 0.4, 3 + count * 0.7, 0.5, GOLD, 1.1, 0, false);
+      this.sparks(robot.x, robot.midY, robot.z, 18, 15, 0.6, GOLD);
+      this.flow.hitStop(0.055 + 0.012 * Math.min(5, count));
+      this.punch = Math.max(this.punch, 0.02 + 0.004 * count);
+    });
+
+    bus.on('chain:step', ({ count, x, z }) => {
+      this.pulse(x, 0.05, z, 0.5, 3.2 + Math.min(4, count * 0.3), 0.4, mixRgb(FIRE, HOT, clamp01(count / 9)), 0.55, 0, false);
+    });
+
+    bus.on('robot:spawn', ({ robot: r }) => {
+      this.pulse(r.x, 0.05, r.z, 0.3, r.radius + 1.6, 0.4, r.tint, 0.9, 0, false);
+      this.bits(r.x, 0.2, r.z, r.boss ? 26 : 9, r.radius, 3.4, r.tint);
+      lights.flash(r.x, 1.4, r.z, r.tint, r.boss ? 60 : 14, r.boss ? 14 : 6, 0.35);
+      if (r.boss) {
+        rig.addTrauma(0.6);
+        this.dustRing(r.x, r.z, r.radius, 18, 7);
+      }
+    });
+
+    bus.on('robot:hit', ({ robot: r, blocked }) => {
+      if (blocked) this.sparks(r.x + Math.sin(r.heading) * r.radius, 1, r.z + Math.cos(r.heading) * r.radius, 10, 8, 0.35, r.tint);
+      else this.sparks(r.x, r.midY, r.z, r.boss ? 10 : 6, 8, 0.4, WHITE);
+    });
+
+    bus.on('robot:kill', ({ robot }) => this.wreck(robot));
+
+    bus.on('robot:alert', ({ robot: r, kind }) => {
+      const s = Math.sin(r.heading);
+      const c = Math.cos(r.heading);
+      switch (kind) {
+        case 'shoot':
+          this.puff(Puff.Glow, r.x + s * 1.7, 1.25, r.z + c * 1.7, 0.6, 1.1, 0.12, r.tint);
+          this.sparks(r.x + s * 1.7, 1.25, r.z + c * 1.7, 8, 9, 0.25, r.tint, s * 8, 0, c * 8);
+          lights.flash(r.x + s * 1.7, 1.5, r.z + c * 1.7, r.tint, 16, 6, 0.16);
+          break;
+        case 'mortar':
+          this.puff(Puff.Glow, r.x, 2.8, r.z, 0.7, 1.4, 0.16, r.tint);
+          for (let i = 0; i < 4; i++) this.smoke(r.x, 2.8, r.z, rand(-1, 1), rand(1, 2.4), rand(-1, 1), 0.3, 0.8, 0.6, SMOKE_LIGHT);
+          break;
+        case 'slam':
+          this.dustRing(r.x + s * 1.5, r.z + c * 1.5, 0.8, r.boss ? 16 : 10, r.boss ? 8 : 6);
+          this.shake(r.boss ? 0.42 : 0.2, r.x, r.z);
+          break;
+        case 'stun':
+          this.dustRing(r.x + s, r.z + c, 0.8, 16, 8);
+          this.sparks(r.x + s * 1.3, 1.5, r.z + c * 1.3, 22, 11, 0.6, GOLD);
+          this.shake(0.55, r.x, r.z);
+          break;
+        case 'burst':
+          lights.flash(r.x, 1.6, r.z, r.tint, 12, 8, 0.12);
+          break;
+        case 'charge':
+          this.pulse(r.x, 0.05, r.z, r.radius + 3, r.radius * 0.6, 0.5, r.tint, 0.8, 0, false);
+          break;
+        case 'summon':
+          this.bits(r.x, r.midY, r.z, 16, r.radius, 4, r.tint);
+          break;
+      }
+    });
+
+    bus.on('crate:break', ({ x, z, barrel }) => {
+      this.debris.burst(x, 0.6, z, 0.75, Math.round((barrel ? 7 : 9) * this.detail), 5, barrel ? [RED, DARK] : [STEEL, SUIT, STEEL, DARK]);
+      if (!barrel) {
+        this.sparks(x, 0.6, z, 6, 5, 0.35, CYAN);
+        for (let i = 0; i < 4; i++) this.smoke(x + rand(-0.4, 0.4), 0.4, z + rand(-0.4, 0.4), rand(-1.5, 1.5), rand(0.5, 1.6), rand(-1.5, 1.5), 0.32, 0.8, rand(0.45, 0.8), DUST);
+      }
+    });
+
+    bus.on('crate:land', ({ x, z }) => {
+      this.dustRing(x, z, 0.6, 7, 4);
+      this.shake(0.1, x, z);
+    });
+
+    bus.on('projectile:block', ({ x, y, z, color }) => {
+      this.sparks(x, y, z, 5, 5, 0.25, color);
+      this.puff(Puff.Glow, x, y, z, 0.3, 0.6, 0.1, color);
+    });
+
+    bus.on('power:spawn', ({ kind, x, z }) => this.bits(x, 0.3, z, 7, 0.4, 3, rgb(POWERS[kind].color)));
+
+    bus.on('power:pick', ({ kind, x, z }) => {
+      const c = rgb(POWERS[kind].color);
+      this.bits(x, 0.3, z, 20, 0.6, 5.5, c);
+      this.pulse(x, 0.05, z, 0.3, 2.4, 0.45, c, 1, 0, false);
+      this.pulse(x, 0.2, z, 0.4, 1.7, 0.4, c, 0.9, 0.4, true);
+      lights.flash(x, 1.2, z, c, 26, 7, 0.4);
+    });
+
+    bus.on('player:dash', ({ x, z, dx, dz }) => {
+      this.trail = 1e-4;
+      this.pulse(x, 0.05, z, 0.2, 1.5, 0.28, CYAN, 0.9, 0, false);
+      this.sparks(x, 0.5, z, 12, 5, 0.3, CYAN, -dx * 7, 0.6, -dz * 7);
+      for (let i = 0; i < 5; i++) this.smoke(x, 0.2, z, -dx * rand(1, 4) + rand(-1, 1), rand(0.2, 0.8), -dz * rand(1, 4) + rand(-1, 1), 0.2, 0.6, 0.45, DUST);
+      rig.kick(dx, dz, 0.16);
+    });
+
+    bus.on('player:hurt', ({ x, z, amount }) => {
+      this.hurt = 1;
+      this.sparks(x, 1, z, 16, 8, 0.45, RED);
+      rig.addTrauma(0.28 + amount * 0.008);
+      this.flow.hitStop(0.06);
+      this.punch = Math.max(this.punch, 0.035);
+    });
+
+    bus.on('player:shield', ({ x, z }) => {
+      this.pulse(x, 0.1, z, 1.1, 2.7, 0.42, CYAN, 1.3, 0.7, true);
+      this.bits(x, 0.8, z, 22, 0.9, 6, CYAN);
+      lights.flash(x, 1.2, z, CYAN, 36, 8, 0.4);
+      rig.addTrauma(0.3);
+      this.flow.hitStop(0.05);
+    });
+
+    bus.on('player:heal', () => this.bits(player.x, 0.2, player.z, 16, 0.5, 3.4, rgb(0x5dff8a)));
+
+    bus.on('player:death', ({ x, z }) => {
+      this.fireball(x, 0.8, z, 3.4, FIRE, 1.3);
+      this.debris.burst(x, 0.9, z, 0.8, 26, 8, [SUIT, STEEL, SUIT, DARK]);
+      lights.flash(x, 1.6, z, FIRE, 160, 16, 0.7);
+      rig.addTrauma(0.9);
+      this.flow.slowMotion(0.22, 1.5);
+      this.punch = 0.08;
+    });
+
+    bus.on('boss:spawn', ({ robot: r }) => rig.glanceAt(r.x, r.z, 2.2));
+  }
+
+  // ------------------------------------------------------------- explosiones
+
+  private explosion(b: Blast): void {
+    const depth = clamp01(b.depth / 7);
+    let tint: RGB;
+    switch (b.kind) {
+      case 'boss': tint = b.color ?? RED; break;
+      case 'mega': tint = PINK; break;
+      case 'kamikaze': tint = rgb(0xff4a28, 1.2); break;
+      default: tint = b.stacked > 1 ? mixRgb(FIRE, GOLD, 0.7) : FIRE;
+    }
+    // La cadena se va calentando: del naranja al blanco azulado.
+    if (b.kind !== 'boss') tint = mixRgb(tint, HOT, depth * 0.75);
+    const power = b.kind === 'mega' ? 1.5 : b.stacked > 1 ? 1.25 : b.kind === 'boss' ? 0.7 : 1;
+    this.fireball(b.x, Math.max(0.35, b.y), b.z, b.radius, tint, power);
+    this.stage.lights.flash(b.x, b.y + 1.5, b.z, tint, 17 * b.radius * power, b.radius * 4.6, 0.36);
+    this.shake(0.105 * b.radius * (0.8 + power * 0.25), b.x, b.z);
+    if (b.kind === 'mega') {
+      this.flow.hitStop(0.085);
+      this.punch = Math.max(this.punch, 0.06);
+      this.pulse(b.x, 0.1, b.z, 0.6, b.radius * 1.25, 0.65, CYAN, 0.8, 0, true);
+    } else if (b.kind !== 'boss') this.punch = Math.max(this.punch, 0.006 * b.radius * power);
+  }
+
+  private fireball(x: number, y: number, z: number, r: number, tint: RGB, power: number): void {
+    const n = this.detail;
+    this.pulse(x, 0.06, z, r * 0.25, r, 0.32, tint, 1.05 * power, 0, false);
+    this.pulse(x, y * 0.5, z, r * 0.22, r * 0.94, 0.27, tint, 0.65 * power, 0.4, true);
+    this.scorch(x, z, r * 0.72);
+
+    this.puff(Puff.Glow, x, y + 0.2, z, r * 0.6, r * 0.95, 0.075, [1.5, 1.3, 1]);
+    this.puff(Puff.Glow, x, y + 0.2, z, r * 1.25, r * 0.8, 0.3, mixRgb([0, 0, 0], tint, 0.42));
+    const fires = Math.round((10 + r * 3.4) * n);
+    for (let i = 0; i < fires; i++) {
+      const a = rand(0, TAU);
+      const d = Math.sqrt(Math.random()) * r * 0.62;
+      const v = rand(1.2, 4.4) * (0.6 + r * 0.16);
+      this.particles.emit({
+        kind: Puff.Fire,
+        x: x + Math.sin(a) * d * 0.5, y: y + rand(-0.1, 0.5), z: z + Math.cos(a) * d * 0.5,
+        vx: Math.sin(a) * v, vy: rand(0.4, 2.8), vz: Math.cos(a) * v,
+        life: rand(0.4, 0.8), size: r * rand(0.14, 0.24), sizeEnd: r * rand(0.32, 0.48),
+        color: tint, colorEnd: EMBER, drag: 3.4, gravity: -1.4, delay: rand(0, 0.06),
+      });
+    }
+    const smokes = Math.round((4 + r * 1.3) * n);
+    for (let i = 0; i < smokes; i++) {
+      const a = rand(0, TAU);
+      const d = rand(0.1, 0.55) * r;
+      this.particles.emit({
+        kind: Puff.Smoke,
+        x: x + Math.sin(a) * d, y: y + rand(0, 0.5), z: z + Math.cos(a) * d,
+        vx: Math.sin(a) * rand(0.4, 1.6), vy: rand(0.8, 2), vz: Math.cos(a) * rand(0.4, 1.6),
+        life: rand(0.7, 1.25), size: r * rand(0.18, 0.26), sizeEnd: r * rand(0.42, 0.62),
+        color: SMOKE, colorEnd: SMOKE, drag: 1.4, delay: rand(0.1, 0.24),
+      });
+    }
+    this.sparks(x, y + 0.2, z, Math.round((9 + r * 4) * n * power), 7 + r * 2.6, 0.62, mixRgb(tint, WHITE, 0.35));
+  }
+
+  private wreck(r: Robot): void {
+    const tint = rgb(ROBOTS[r.kind].color, 0.9);
+    const big = r.boss ? 2.4 : r.kind === 'tank' ? 1.6 : 1;
+    const n = Math.round((r.boss ? 46 : 7 + r.radius * 7) * this.detail);
+    this.debris.burst(r.x, r.midY, r.z, r.radius, n, 5.4 + big * 1.5, [STEEL, tint, DARK, STEEL]);
+    this.sparks(r.x, r.midY, r.z, Math.round(12 * big), 11, 0.55, mixRgb(tint, WHITE, 0.4));
+    this.puff(Puff.Glow, r.x, r.midY, r.z, r.radius * 1.3, r.radius * 2.6, 0.2, tint);
+    for (let i = 0; i < 4 * big; i++) this.smoke(r.x, r.midY, r.z, rand(-1.5, 1.5), rand(1, 2.6), rand(-1.5, 1.5), 0.3 * big, 0.75 * big, rand(0.6, 1.1), SMOKE);
+
+    this.recentKills = this.recentTimer > 0 ? this.recentKills + 1 : 1;
+    this.recentTimer = 0.24;
+    if (this.recentKills > 1) this.flow.hitStop(Math.min(0.12, 0.03 + 0.016 * this.recentKills));
+    if (r.boss) this.bossDeath(r);
+  }
+
+  /** Estallidos encadenados sobre los restos y una deflagración final a cámara lenta. */
+  private bossDeath(r: Robot): void {
+    const { x, z, radius, tint } = r;
+    this.flow.slowMotion(0.28, 1.5);
+    this.punch = 0.08;
+    this.stage.rig.addTrauma(0.8);
+    this.fireball(x, 1.2, z, radius * 1.9, FIRE, 1.2);
+    for (let i = 0; i < 8; i++) {
+      this.after(0.08 + i * 0.075, () => {
+        const px = x + rand(-1.8, 1.8);
+        const pz = z + rand(-1.8, 1.8);
+        this.fireball(px, rand(0.6, 2), pz, rand(1.2, 2), i % 2 ? FIRE : tint, 0.7);
+        this.stage.lights.flash(px, 2, pz, FIRE, 40, 9, 0.2);
+        this.shake(0.2, px, pz);
+      });
+    }
+    this.after(0.74, () => {
+      this.fireball(x, 1.4, z, 6, mixRgb(tint, FIRE, 0.4), 1.6);
+      this.pulse(x, 0.08, z, 1, 11, 0.8, tint, 1.2, 0, false);
+      this.pulse(x, 0.1, z, 1, 8, 0.6, WHITE, 0.7, 0.2, true);
+      this.debris.burst(x, 1.4, z, 1.4, 30, 11, [STEEL, tint, DARK]);
+      this.stage.lights.flash(x, 3, z, tint, 260, 24, 0.8);
+      this.stage.rig.addTrauma(1);
+      this.punch = 0.11;
+    });
+  }
+
+  // ---------------------------------------------------------------- piezas
+
+  private after(delay: number, run: () => void): void {
+    this.delayed.push({ at: this.world.time + delay, run });
+  }
+
+  /** Sacude la cámara: más cuanto mayor es la explosión y más cerca está. */
+  private shake(amount: number, x: number, z: number): void {
+    const p = this.world.player;
+    const near = 1 - clamp01((Math.hypot(p.x - x, p.z - z) - 2) / 17) * 0.75;
+    this.stage.rig.addTrauma(amount * near);
+  }
+
+  private pulse(x: number, y: number, z: number, from: number, to: number, life: number, color: RGB, alpha: number, fill: number, dome: boolean): void {
+    this.pulses.push({ x, y, z, from, to, color, age: 0, life, alpha, fill, dome, seed: Math.random() });
+  }
+
+  private scorch(x: number, z: number, r: number): void {
+    if (this.scorches.length >= MAX_SCORCH) this.scorches.shift();
+    this.scorches.push({ x, z, r, age: 0, seed: Math.random() * 5 });
+  }
+
+  private puff(kind: Puff, x: number, y: number, z: number, size: number, sizeEnd: number, life: number, color: RGB): void {
+    this.particles.emit({ kind, x, y, z, vx: 0, vy: 0, vz: 0, life, size, sizeEnd, color, colorEnd: color });
+  }
+
+  private smoke(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, sizeEnd: number, life: number, color: RGB): void {
+    this.particles.emit({ kind: Puff.Smoke, x, y, z, vx, vy, vz, life, size, sizeEnd, color, colorEnd: color, drag: 2.6 });
+  }
+
+  private sparks(x: number, y: number, z: number, n: number, speed: number, life: number, color: RGB, bx = 0, by = 0, bz = 0): void {
+    for (let i = 0; i < n; i++) {
+      const a = rand(0, TAU);
+      const up = rand(-0.1, 1);
+      const flat = Math.sqrt(Math.max(0, 1 - up * up));
+      const v = speed * rand(0.35, 1);
+      this.particles.emit({
+        kind: Puff.Spark, x, y, z,
+        vx: bx + Math.sin(a) * flat * v, vy: by + up * v * 0.9, vz: bz + Math.cos(a) * flat * v,
+        life: life * rand(0.55, 1.15), size: rand(0.035, 0.07), sizeEnd: 0.012, color, colorEnd: EMBER, drag: 1.8, gravity: 15,
+      });
+    }
+  }
+
+  private bits(x: number, y: number, z: number, n: number, r: number, up: number, color: RGB): void {
+    for (let i = 0; i < n * this.detail; i++) {
+      const a = rand(0, TAU);
+      const d = r * rand(0.5, 1.2);
+      this.particles.emit({
+        kind: Puff.Bit, x: x + Math.sin(a) * d, y: y + rand(0, 0.5), z: z + Math.cos(a) * d,
+        vx: Math.sin(a) * rand(0, 1.6), vy: up * rand(0.4, 1.1), vz: Math.cos(a) * rand(0, 1.6),
+        life: rand(0.4, 0.85), size: rand(0.045, 0.095), sizeEnd: 0.01, color, colorEnd: color, drag: 1.8,
+      });
+    }
+  }
+
+  private dustRing(x: number, z: number, r: number, n: number, speed: number): void {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU + rand(-0.2, 0.2);
+      this.smoke(x + Math.sin(a) * r, 0.15, z + Math.cos(a) * r, Math.sin(a) * speed, rand(0.3, 0.9), Math.cos(a) * speed, 0.25, 0.75, rand(0.45, 0.8), DUST);
+    }
+    this.pulse(x, 0.05, z, r * 0.6, r + speed * 0.32, 0.35, DUST, 1.6, 0, false);
+  }
+
+  /** Ascuas flotando por la arena: ambiente, más densas con el mini-jefe. */
+  private ambient(dt: number): void {
+    this.drift -= dt;
+    if (this.drift > 0) return;
+    this.drift = this.world.robots.boss ? 0.05 : 0.16;
+    const p = this.world.player;
+    this.particles.emit({
+      kind: Puff.Glow, x: p.x + rand(-11, 11), y: rand(0.2, 1.5), z: p.z + rand(-9, 9),
+      vx: rand(-0.4, 0.4), vy: rand(0.4, 1.1), vz: rand(-0.4, 0.4),
+      life: rand(2.2, 4), size: rand(0.03, 0.07), sizeEnd: 0.01, color: rgb(0xff8a3a, 1.5), colorEnd: EMBER, drag: 0.1,
+    });
+  }
+
+  // --------------------------------------------------------------- por frame
+
+  /** `dt` = tiempo de juego (se congela con el hit-stop); `real` = tiempo real. */
+  update(dt: number, real: number): void {
+    const p = this.world.player;
+    for (let i = this.delayed.length - 1; i >= 0; i--) {
+      const d = this.delayed[i]!;
+      if (this.world.time < d.at) continue;
+      this.delayed.splice(i, 1);
+      d.run();
+    }
+    if (this.trail > 0) {
+      this.trail -= dt;
+      if (this.trail <= 0) {
+        this.ghosts.spawn(p.x, p.z, p.heading);
+        this.trail = p.dashing ? 0.034 : 0;
+      }
+    }
+    this.recentTimer -= dt;
+    this.ambient(dt);
+    this.debris.update(dt);
+    this.ghosts.update(dt);
+    this.stage.lights.update(dt);
+    this.particles.flush();
+
+    this.punch = damp(this.punch, 0, 12, real);
+    this.hurt = damp(this.hurt, 0, 4.2, real);
+    const low = p.alive && p.hp < 30 ? 0.32 + 0.16 * Math.sin(this.world.time * 6.5) : 0;
+    const danger = p.danger === 2 ? 0.3 + 0.12 * Math.sin(this.world.time * 24) : 0;
+    const post = this.stage.post;
+    post.punch.value = this.punch;
+    post.hurt.value = clamp(this.hurt * 0.95 + Math.max(low, danger), 0, 1);
+  }
+
+  draw(d: DrawList, dt: number): void {
+    for (let i = this.pulses.length - 1; i >= 0; i--) {
+      const p = this.pulses[i]!;
+      p.age += dt;
+      const t = p.age / p.life;
+      if (t >= 1) {
+        this.pulses[i] = this.pulses[this.pulses.length - 1]!;
+        this.pulses.pop();
+        continue;
+      }
+      const r = p.from + (p.to - p.from) * easeOutCubic(t);
+      const a = p.alpha * (1 - t) * (1 - t * 0.4);
+      if (p.dome) d.domes.add(p.x, p.y, p.z, r, p.color, a, p.fill * (1 - t), p.seed);
+      else d.markers.ring(Mark.Wave, p.x, p.z, r, p.color, a, 1, 0, 0.045);
+    }
+    for (let i = this.scorches.length - 1; i >= 0; i--) {
+      const s = this.scorches[i]!;
+      s.age += dt;
+      if (s.age > SCORCH_LIFE) {
+        this.scorches.splice(i, 1);
+        continue;
+      }
+      const fade = Math.min(1, (SCORCH_LIFE - s.age) / 3);
+      d.stains.scorch(s.x, s.z, s.r, 0.78 * fade, Math.pow(1 - clamp01(s.age / 1.9), 2), s.seed);
+    }
+  }
+}

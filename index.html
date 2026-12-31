@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>El Bombas</title>
+    <meta name="description" content="Arcade 3D de acción táctica: planta minas adhesivas, apílalas sobre los robots y detónalas en cadena." />
+    <meta name="theme-color" content="#070b14" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="El Bombas" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <style>
+      /* Lo justo para que la pantalla de carga aparezca al instante. */
+      html, body { margin: 0; background: #070b14; }
+      #splash {
+        position: fixed; inset: 0; z-index: 50; display: grid; place-content: center; justify-items: center; gap: 18px;
+        background: radial-gradient(circle at 50% 42%, #16203a, #070b14 62%); color: #ffb21f;
+        font: 900 italic 40px/1 "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", sans-serif; letter-spacing: .04em;
+        transition: opacity .5s;
+      }
+      #splash.done { opacity: 0; pointer-events: none; }
+      #splash i { display: block; width: 190px; height: 5px; background: #1b2740; overflow: hidden; }
+      #splash i::after {
+        content: ""; display: block; height: 100%; background: #2ff0ff; transform-origin: 0 0;
+        transform: scaleX(var(--p, .06)); transition: transform .25s;
+      }
+      #splash p { margin: 0; max-width: 300px; font: 500 15px/1.5 system-ui, sans-serif; letter-spacing: 0; color: #c9d5ea; text-align: center; }
+      #splash p:empty { display: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="game" aria-label="Arena de El Bombas"></canvas>
+    <div id="ui"></div>
+    <div id="splash">EL BOMBAS<i></i><p role="status"></p></div>
+    <noscript>El Bombas necesita JavaScript para funcionar.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

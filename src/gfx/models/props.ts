@@ -1,0 +1,116 @@
+import type { BufferGeometry } from 'three';
+import type { PowerKind } from '../../entities/PowerUp';
+import { POWERS } from '../../entities/PowerUp';
+import { PAL } from '../../game/config';
+import { TAU } from '../../game/math';
+import { Kit } from '../Kit';
+
+const BLACK = { color: 0x14171e, metal: 0.5, rough: 0.5 } as const;
+const STEEL = { color: 0x8794a8, metal: 0.85, rough: 0.3 } as const;
+
+/** Mina adhesiva: esfera con garras y anillo luminoso. Radio ≈ 0,24 m. */
+export const bombGeometry = (mega: boolean): BufferGeometry => {
+  const k = new Kit();
+  const light = mega ? 0xff48d0 : PAL.amber;
+  k.ball(0.22, { color: mega ? 0x4a2a55 : 0x2b3342, metal: 0.7, rough: 0.3, seg: 18, rings: 12 });
+  k.torus(0.222, 0.035, 26, 8, { color: light, glow: 3.2 });
+  k.cyl(0.1, 0.08, 0.07, 14, { ...STEEL, at: [0, 0.21, 0] });
+  k.ball(0.06, { color: light, glow: 5, at: [0, 0.255, 0], seg: 10, rings: 6 });
+  const claws = mega ? 6 : 4;
+  k.radial(claws, () => {
+    k.limb([0, 0.08, 0.2], [0, -0.05, 0.32], 0.07, { ...STEEL, bevel: 0.02 });
+    k.limb([0, -0.05, 0.32], [0, -0.2, 0.27], 0.055, { ...BLACK, bevel: 0.015, taper: 0.7 });
+  }, Math.PI / 4);
+  if (mega) {
+    k.radial(6, () => k.cyl(0.05, 0.004, 0.16, 8, { ...STEEL, at: [0, 0.12, 0.26], rot: [1.1, 0, 0], bevel: 0.002 }));
+    k.torus(0.17, 0.02, 20, 6, { color: PAL.gold, glow: 2, at: [0, 0.14, 0] });
+  }
+  return k.build();
+};
+
+/** Caja de suministros. Celda de 1,5 m, caja de 1,36 m. */
+export const crateGeometry = (): BufferGeometry => {
+  const k = new Kit();
+  const s = 1.3;
+  const h = 1.16;
+  k.box(s - 0.1, h - 0.08, s - 0.1, { color: 0x4f5d72, metal: 0.5, rough: 0.5, at: [0, h / 2, 0], bevel: 0.06 });
+  const frame = { color: 0x9aa7ba, metal: 0.6, rough: 0.4, bevel: 0.035 } as const;
+  for (const x of [-1, 1]) {
+    for (const z of [-1, 1]) {
+      k.box(0.17, h, 0.17, { ...frame, at: [(x * (s - 0.14)) / 2, h / 2, (z * (s - 0.14)) / 2] });
+      k.box(0.24, 0.2, 0.24, { color: PAL.orange, metal: 0.3, rough: 0.45, at: [(x * (s - 0.18)) / 2, h - 0.09, (z * (s - 0.18)) / 2], bevel: 0.05 });
+    }
+  }
+  k.radial(4, () => {
+    k.box(s - 0.2, 0.13, 0.12, { ...frame, at: [0, 0.08, s / 2 - 0.07] });
+    k.box(s - 0.2, 0.13, 0.12, { ...frame, at: [0, h - 0.08, s / 2 - 0.07] });
+    k.box(0.62, 0.34, 0.05, { ...BLACK, at: [0, h / 2, s / 2 - 0.04], bevel: 0.02 });
+    k.box(0.44, 0.07, 0.03, { color: PAL.cyan, glow: 1.3, at: [0, h / 2, s / 2 - 0.01], bevel: 0.01 });
+  });
+  // Tapa con aspa: legible desde la cámara cenital.
+  k.box(0.78, 0.05, 0.78, { color: 0x36414f, metal: 0.55, rough: 0.5, at: [0, h - 0.02, 0], bevel: 0.02 });
+  for (const a of [Math.PI / 4, -Math.PI / 4]) k.box(1.12, 0.06, 0.12, { ...frame, at: [0, h, 0], rot: [0, a, 0] });
+  k.cyl(0.17, 0.17, 0.08, 8, { color: PAL.orange, metal: 0.35, rough: 0.45, at: [0, h + 0.01, 0], flat: true });
+  return k.build([0, 0.5, 0.45]);
+};
+
+/** Barril explosivo: rojo, con aviso, para que nadie lo confunda con una caja. */
+export const barrelGeometry = (): BufferGeometry => {
+  const k = new Kit();
+  const red = { color: 0xd42a1c, metal: 0.45, rough: 0.35 } as const;
+  k.cyl(0.46, 0.46, 1.06, 22, { ...red, at: [0, 0.55, 0], bevel: 0.05 });
+  for (const y of [0.08, 0.55, 1.02]) k.torus(0.465, 0.04, 26, 6, { ...STEEL, at: [0, y, 0] });
+  k.cyl(0.475, 0.475, 0.26, 22, { color: PAL.yellow, metal: 0.2, rough: 0.5, at: [0, 0.78, 0], open: true, bevel: 0.01 });
+  for (let i = 0; i < 12; i++) {
+    k.group({ rot: [0, (i / 12) * TAU, 0] }, () => k.box(0.1, 0.28, 0.02, { ...BLACK, at: [0, 0.78, 0.478], rot: [0, 0, 0.5], bevel: 0.005 }));
+  }
+  k.torus(0.3, 0.05, 22, 6, { color: 0xff6a1a, glow: 2.4, at: [0, 1.09, 0] });
+  k.cyl(0.12, 0.12, 0.12, 12, { ...BLACK, at: [0.0, 1.1, 0] });
+  k.cyl(0.07, 0.07, 0.04, 12, { color: 0xffb030, glow: 3, at: [0, 1.17, 0] });
+  return k.build([0, 0.5, 0.45]);
+};
+
+/** Icono 3D de cada power-up, legible de un vistazo mientras gira. */
+export const powerGeometry = (kind: PowerKind): BufferGeometry => {
+  const k = new Kit();
+  const c = POWERS[kind].color;
+  const lit = { color: c, glow: 1.25, metal: 0.1, rough: 0.35 } as const;
+  const white = { color: 0xffffff, glow: 1.1, metal: 0, rough: 0.4 } as const;
+  switch (kind) {
+    case 'bomb': {
+      k.ball(0.27, { color: 0x323b4c, metal: 0.6, rough: 0.3, at: [-0.06, 0, 0], seg: 18, rings: 12 });
+      k.torus(0.28, 0.035, 26, 8, { ...lit, at: [-0.06, 0, 0], rot: [0, 0, 0.35] });
+      k.cyl(0.09, 0.09, 0.1, 12, { ...STEEL, at: [0.04, 0.27, 0], rot: [0, 0, -0.35] });
+      k.box(0.34, 0.1, 0.1, { ...white, at: [0.32, 0.26, 0], bevel: 0.02 });
+      k.box(0.1, 0.34, 0.1, { ...white, at: [0.32, 0.26, 0], bevel: 0.02 });
+      break;
+    }
+    case 'radius': {
+      const face = { rot: [Math.PI / 2, 0, 0] } as const;
+      k.torus(0.38, 0.045, 32, 8, { ...lit, ...face });
+      k.ball(0.12, { ...white, seg: 12, rings: 8 });
+      for (let i = 0; i < 4; i++) {
+        k.group({ rot: [0, 0, (i * Math.PI) / 2] }, () =>
+          k.prism([[-0.09, 0.17], [0.09, 0.17], [0, 0.32]], 0.09, white));
+      }
+      break;
+    }
+    case 'speed':
+      k.prism([[0.09, 0.44], [-0.27, -0.06], [-0.03, -0.06], [-0.1, -0.44], [0.27, 0.09], [0.03, 0.09]], 0.14, lit);
+      break;
+    case 'shield':
+      k.prism([[0, 0.42], [0.33, 0.29], [0.31, -0.08], [0, -0.42], [-0.31, -0.08], [-0.33, 0.29]], 0.1, lit);
+      k.prism([[0, 0.27], [0.2, 0.19], [0.19, -0.05], [0, -0.27], [-0.19, -0.05], [-0.2, 0.19]], 0.17, white);
+      break;
+    case 'mega': {
+      k.ball(0.32, { color: 0x4d2350, metal: 0.6, rough: 0.28, seg: 18, rings: 12 });
+      k.torus(0.33, 0.05, 28, 8, { ...lit, glow: 1.8 });
+      k.torus(0.33, 0.035, 28, 8, { color: PAL.gold, glow: 1.6, rot: [Math.PI / 2, 0, 0] });
+      for (let i = 0; i < 6; i++) {
+        k.group({ rot: [0, 0, (i / 6) * TAU] }, () => k.cyl(0.07, 0.005, 0.2, 8, { ...STEEL, at: [0, 0.42, 0], bevel: 0.002 }));
+      }
+      break;
+    }
+  }
+  return k.build();
+};

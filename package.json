@@ -1,0 +1,24 @@
+{
+  "name": "el-bombas",
+  "private": true,
+  "version": "1.0.0",
+  "description": "El Bombas: arcade 3D de acción táctica con bombas adhesivas y reacciones en cadena.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "vite --host",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

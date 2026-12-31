@@ -1,0 +1,170 @@
+import { rand } from '../game/math';
+import type { AudioEngine } from './AudioEngine';
+
+/** Capas que suenan: 0 menú · 1 respiro entre oleadas · 2 combate · 3 mini-jefe. */
+export type MusicLevel = 0 | 1 | 2 | 3;
+
+const BPM = 124;
+const STEP = 60 / BPM / 4;
+const midi = (n: number): number => 440 * Math.pow(2, (n - 69) / 12);
+
+/** Ocho compases: raíz y acorde (semitonos). La menor, oscuro y con empuje. */
+const CALM = [
+  { root: 33, chord: [0, 3, 7, 10] }, { root: 33, chord: [0, 3, 7, 12] },
+  { root: 29, chord: [0, 4, 7, 11] }, { root: 31, chord: [0, 4, 7, 9] },
+  { root: 33, chord: [0, 3, 7, 10] }, { root: 36, chord: [0, 4, 7, 11] },
+  { root: 38, chord: [0, 3, 7, 10] }, { root: 28, chord: [0, 4, 7, 10] },
+] as const;
+/** Frigio: el semitono constante da la tensión del mini-jefe. */
+const FURY = [
+  { root: 28, chord: [0, 3, 7, 12] }, { root: 28, chord: [0, 3, 7, 10] },
+  { root: 29, chord: [0, 4, 7, 11] }, { root: 28, chord: [0, 3, 6, 10] },
+  { root: 28, chord: [0, 3, 7, 12] }, { root: 31, chord: [0, 4, 7, 10] },
+  { root: 29, chord: [0, 4, 7, 11] }, { root: 34, chord: [0, 4, 7, 10] },
+] as const;
+
+const BASS = [0, -1, 0, 12, -1, 0, -1, 0, 0, -1, 12, 0, -1, 0, 10, 7];
+const BASS_FURY = [0, 0, 12, 0, 1, 0, 12, 0, 0, 0, 12, 0, 1, 0, 3, 1];
+const ARP = [0, 2, 1, 3, 2, 0, 3, 1, 0, 2, 1, 3, 2, 3, 1, 2];
+
+/**
+ * Banda sonora generativa: un secuenciador de 16 pasos que programa notas unas
+ * décimas por delante del reloj de audio y añade o quita capas según la acción.
+ */
+export class Music {
+  level: MusicLevel = 0;
+  private playing = false;
+  private step = 0;
+  private next = 0;
+  private bus: GainNode | null = null;
+  private pump!: GainNode;
+  private echo!: DelayNode;
+
+  constructor(private readonly a: AudioEngine) {}
+
+  /** Llamar cada fotograma. */
+  update(): void {
+    const { a } = this;
+    if (!a.ready || !a.musicOn) {
+      this.playing = false;
+      return;
+    }
+    if (!this.bus) this.wire();
+    if (!this.playing) {
+      this.playing = true;
+      this.next = a.now + 0.06;
+    }
+    // Tras un tirón no intenta recuperar las notas perdidas.
+    if (this.next < a.now - 0.05) this.next = a.now + 0.03;
+    while (this.next < a.now + 0.15) {
+      this.play(this.step, this.next - a.now);
+      this.step = (this.step + 1) % 128;
+      this.next += STEP;
+    }
+  }
+
+  /** Vuelve al primer compás (arranque de partida). */
+  restart(): void {
+    this.step = 0;
+    this.playing = false;
+  }
+
+  /** Deja programados `seconds` de música; solo para pruebas sin conexión. */
+  renderAhead(seconds: number): void {
+    if (!this.bus) this.wire();
+    for (let t = 0.05; t < seconds; t += STEP) {
+      this.play(this.step, t);
+      this.step = (this.step + 1) % 128;
+    }
+  }
+
+  private wire(): void {
+    const ctx = this.a.ctx!;
+    this.bus = ctx.createGain();
+    this.bus.gain.value = 0.42;
+    this.bus.connect(this.a.music);
+    // Todo menos la batería pasa por aquí: el bombo la hace "respirar".
+    this.pump = ctx.createGain();
+    this.pump.connect(this.bus);
+    this.echo = ctx.createDelay(1);
+    this.echo.delayTime.value = STEP * 3;
+    const back = ctx.createGain();
+    back.gain.value = 0.36;
+    const tone = ctx.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.value = 2600;
+    this.echo.connect(tone).connect(back).connect(this.echo);
+    back.connect(this.pump);
+  }
+
+  private filtered(cut: number, q: number, to: AudioNode): BiquadFilterNode {
+    const f = this.a.ctx!.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = cut;
+    f.Q.value = q;
+    f.connect(to);
+    return f;
+  }
+
+  private play(step: number, at: number): void {
+    const { a, level } = this;
+    const s = step % 16;
+    const bar = Math.floor(step / 16);
+    const { root, chord } = (level === 3 ? FURY : CALM)[bar]!;
+    const bus = this.bus!;
+    const swell = 0.5 + 0.5 * Math.sin((step / 128) * Math.PI * 2);
+
+    if (level >= 2) {
+      const kick = level === 3 ? s % 4 === 0 || s === 14 : s % 4 === 0;
+      if (kick) {
+        a.tone(bus, { f: 165, to: 44, glide: 0.06, at, dur: 0.24, gain: 1 });
+        a.noise(bus, { filter: 'highpass', f: 3000, at, dur: 0.012, gain: 0.3 });
+        const g = this.pump.gain;
+        const t = a.now + at;
+        g.setValueAtTime(0.42, t);
+        g.linearRampToValueAtTime(1, t + STEP * 2.6);
+      }
+      if (s === 4 || s === 12) {
+        a.noise(bus, { filter: 'bandpass', f: 1900, q: 0.7, at, dur: 0.17, gain: 0.62 });
+        a.tone(bus, { type: 'triangle', f: 210, to: 140, at, dur: 0.1, gain: 0.4 });
+      }
+      if (bar % 4 === 3 && s > 11) a.noise(bus, { filter: 'bandpass', f: 1200 + s * 160, q: 1, at, dur: 0.06, gain: 0.32 });
+    }
+    if (level >= 1) {
+      const open = s % 4 === 2;
+      if (open || level >= 2) a.noise(bus, { filter: 'highpass', f: 8200, at, dur: open ? 0.09 : 0.028, gain: (open ? 0.2 : 0.1) * rand(0.75, 1) });
+    }
+
+    // Bajo con filtro que se abre a lo largo de la frase.
+    const b = (level === 3 ? BASS_FURY : BASS)[s]!;
+    if (level >= 1 && b >= 0 && (level >= 2 || s % 4 === 0)) {
+      const f = midi(root + b);
+      const cut = level === 3 ? 900 + swell * 900 : 420 + swell * 520;
+      const out = this.filtered(cut, 5, this.pump);
+      a.tone(out, { type: 'sawtooth', f, at, dur: STEP * 1.5, gain: 0.42 });
+      a.tone(out, { type: 'square', f: f / 2 < 30 ? f : f / 2, at, dur: STEP * 1.4, gain: 0.26 });
+    }
+
+    // Arpegio con eco.
+    if (level !== 1 ? true : s % 2 === 0) {
+      const c = chord[ARP[s]! % chord.length]!;
+      const f = midi(root + 36 + c);
+      const gain = level === 0 ? 0.1 : level === 3 ? 0.12 : 0.085;
+      if (level > 0 || s % 2 === 0) {
+        const out = this.filtered(900 + swell * 2400, 2, this.pump);
+        out.connect(this.echo);
+        a.tone(out, { type: level === 0 ? 'triangle' : 'square', f, at, dur: STEP * (level === 0 ? 3 : 1.3), gain: level === 0 ? 0.3 : gain });
+      }
+    }
+
+    // Colchón: un acorde por compás.
+    if (s === 0) {
+      const out = this.filtered(level === 0 ? 900 : 700 + swell * 500, 0.7, this.pump);
+      for (const c of chord) {
+        for (const detune of [-7, 7]) {
+          a.tone(out, { type: 'sawtooth', f: midi(root + 24 + c), at, dur: STEP * 17, gain: level === 0 ? 0.075 : 0.05, attack: 0.35, detune });
+        }
+      }
+    }
+  }
+}

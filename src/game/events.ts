@@ -1,0 +1,68 @@
+import type { Bomb } from '../entities/Bomb';
+import type { PowerKind } from '../entities/PowerUp';
+import type { Robot } from '../entities/robots/Robot';
+import type { RGB } from '../gfx/batches';
+import type { Blast } from '../systems/BombSystem';
+
+/**
+ * La simulación solo emite hechos; efectos, audio, puntuación e interfaz
+ * se suscriben. Así ninguna mecánica depende de cómo se ve o se oye.
+ */
+export interface GameEvents {
+  'bomb:throw': { bomb: Bomb; x: number; y: number; z: number; heading: number };
+  'bomb:stick': { bomb: Bomb; on: 'robot' | 'ground' | 'block' };
+  'bomb:beep': { bomb: Bomb; urgency: number };
+  'bomb:denied': object;
+  'bomb:detonate': { count: number };
+  'blast': Blast;
+  'chain:step': { count: number; x: number; z: number };
+  'chain:end': { count: number; kills: number; x: number; z: number };
+  'overload': { count: number; robot: Robot };
+
+  'robot:spawn': { robot: Robot };
+  'robot:hit': { robot: Robot; amount: number; blocked: boolean };
+  'robot:kill': { robot: Robot; chainDepth: number; x: number; z: number };
+  'robot:alert': { robot: Robot; kind: 'aim' | 'lock' | 'shoot' | 'arm' | 'tick' | 'windup' | 'slam' | 'charge' | 'stun' | 'mortar' | 'burst' | 'summon' };
+
+  'crate:break': { x: number; z: number; barrel: boolean };
+  'crate:land': { x: number; z: number };
+  'projectile:block': { x: number; y: number; z: number; color: RGB };
+
+  'power:spawn': { kind: PowerKind; x: number; z: number };
+  'power:pick': { kind: PowerKind; label: string; x: number; z: number };
+
+  'player:dash': { x: number; z: number; dx: number; dz: number };
+  'player:hurt': { amount: number; hp: number; self: boolean; x: number; z: number };
+  'player:shield': { left: number; self: boolean; x: number; z: number };
+  'player:danger': { level: 0 | 1 | 2 };
+  'player:heal': { amount: number };
+  'player:death': { x: number; z: number };
+  'aim:lock': { robot: Robot };
+
+  'wave:start': { wave: number; boss: string | null };
+  'wave:clear': { wave: number; bonus: number };
+  'boss:spawn': { robot: Robot; name: string };
+  'boss:kill': { robot: Robot; name: string };
+  'score:add': { points: number; x: number; z: number; source: 'robot' | 'crate' | 'chain' | 'overload' | 'power' };
+  'combo': { combo: number; multiplier: number };
+}
+
+type Handler<T> = (payload: T) => void;
+
+export class Emitter<E> {
+  private readonly handlers = new Map<keyof E, Handler<never>[]>();
+
+  on<K extends keyof E>(type: K, fn: Handler<E[K]>): void {
+    const list = this.handlers.get(type);
+    if (list) list.push(fn as Handler<never>);
+    else this.handlers.set(type, [fn as Handler<never>]);
+  }
+
+  emit<K extends keyof E>(type: K, payload: E[K]): void {
+    const list = this.handlers.get(type) as Handler<E[K]>[] | undefined;
+    if (!list) return;
+    for (const fn of list) fn(payload);
+  }
+}
+
+export type GameBus = Emitter<GameEvents>;
