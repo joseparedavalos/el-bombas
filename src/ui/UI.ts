@@ -270,7 +270,7 @@ export class UI {
       if (source === 'robot') texts.spawn(`+${num(points)}`, 'points', x, 1.2, z, 0.9 + Math.min(0.6, points / 4000));
       else if (source === 'fall') {
         const { grid, sectors } = this.world;
-        const where = grid.tile(x, z) !== Tile.Liquid ? '¡AL VACÍO!' : sectors.current.id === 'jardin' ? '¡AL AGUA!' : '¡A LA LAVA!';
+        const where = grid.tile(x, z) !== Tile.Liquid ? '¡AL VACÍO!' : sectors.current.liquid === 'water' ? '¡AL AGUA!' : '¡A LA LAVA!';
         texts.spawn(`${where} +${num(points)}`, 'overload', x, 1.2, z, 0.85);
       }
       else if (source === 'chain') texts.chainBonus(points);

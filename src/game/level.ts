@@ -1,4 +1,5 @@
 import { CELL } from './config';
+import { ciudad } from './maps/ciudad';
 
 /** Lo que ocupa una celda. `Void` no tiene suelo: el abismo, un canal de lava, un estanque… */
 export const enum Solid {
@@ -10,14 +11,28 @@ export const enum Solid {
   Void = 4,
 }
 
+/** Aspecto del suelo de una celda. */
+export const enum Tile {
+  None = 0,
+  Main = 1,
+  Side = 2,
+  Liquid = 3,
+  Bridge = 4,
+}
+
+export type LevelId = 'ciudad';
+
 export type SectorId = 'plaza' | 'neon' | 'helipuerto' | 'fundicion' | 'muelles' | 'jardin';
 
 export type PropKind =
   | 'generador' | 'edificio' | 'expendedora' | 'quiosco' | 'coche' | 'nave' | 'barrera'
   | 'horno' | 'crisol' | 'contenedor' | 'arbol' | 'holoarbol';
 
+/** De qué son los canales y estanques de un distrito. */
+export type LiquidKind = 'lava' | 'water';
+
 /*
- * El mapa se dibuja con texto, un carácter por celda de 1,5 m:
+ * Los mapas (carpeta `maps/`) se dibujan con texto, un carácter por celda de 1,5 m:
  *
  *   ' ' abismo    '.' suelo    ':' suelo secundario (aceras, rejillas…)    '~' lava o agua
  *
@@ -42,177 +57,43 @@ const PROPS: Record<string, { kind: PropKind; top: number }> = {
   S: { kind: 'holoarbol', top: 1.6 },
 };
 
-interface SectorPlan {
+/** Tamaño de todos los mapas, en celdas. Par, para que haya una esquina de celda justo en el origen del mundo. */
+export const COLS = 78;
+export const ROWS = 64;
+/** Mitad del mapa en metros: el origen del mundo está en su centro. */
+export const HALF_W = (COLS * CELL) / 2;
+export const HALF_D = (ROWS * CELL) / 2;
+export const NO_SECTOR = 255;
+
+export interface SectorPlan {
   id: SectorId;
   name: string;
+  /** Color distintivo: bordillos, carteles, plano y rótulos. */
   color: number;
   /** Esquina noroeste (columna, fila) en el mapa. */
   at: readonly [number, number];
+  liquid?: LiquidKind;
   plan: readonly string[];
 }
 
-const SECTOR_PLANS: readonly SectorPlan[] = [
-  {
-    id: 'plaza', name: 'PLAZA CENTRAL', color: 0x35c8ff, at: [29, 24],
-    plan: [
-      '     ..........     ',
-      '   ..............   ',
-      '  ................  ',
-      ' ....GG......GG.... ',
-      ' ....GG......GG.... ',
-      '....................',
-      '....................',
-      '....................',
-      '....................',
-      '....................',
-      '....................',
-      ' ....GG......GG.... ',
-      ' ....GG......GG.... ',
-      '  ................  ',
-      '   ..............   ',
-      '     ..........     ',
-    ],
-  },
-  {
-    id: 'neon', name: 'AVENIDA NEÓN', color: 0xff48d6, at: [54, 26],
-    plan: [
-      'EEEE...FFFFFFEEEEEEFFF',
-      'EEEE...FFFFFFEEEEEEFFF',
-      '::::::::::::::::::::::',
-      '::M:::::KK:::::::M::::',
-      '......................',
-      '......VVV.............',
-      '......................',
-      '..............VVV.....',
-      '......................',
-      '::::::::::::::::::::::',
-      '::::KK:::::M:::::KK:::',
-      ' :::::::::::::::::::: ',
-    ],
-  },
-  {
-    id: 'helipuerto', name: 'HELIPUERTO', color: 0x86c4ff, at: [47, 3],
-    plan: [
-      '    ............    ',
-      '  ................  ',
-      ' .................. ',
-      ' .............NNN.. ',
-      '.............NNNNN..',
-      '.............NNNNN..',
-      '..............NNN...',
-      '....................',
-      '....................',
-      '....................',
-      '....................',
-      '....................',
-      '....................',
-      '..BB............BB..',
-      ' .................. ',
-      '  ................  ',
-      '     ..........     ',
-    ],
-  },
-  {
-    id: 'fundicion', name: 'FUNDICIÓN', color: 0xff7224, at: [20, 3],
-    plan: [
-      'HHHH..IIII..HHHH..IIII',
-      'HHHH..IIII..HHHH..IIII',
-      '......~~......~~......',
-      '......~~......~~......',
-      '......~~......~~......',
-      '~~~...~~~~...~~~~...~~',
-      '~~~...~~~~...~~~~...~~',
-      '......................',
-      '......................',
-      '......................',
-      '......................',
-      '...UU......UU.....UU..',
-      '...UU......UU.....UU..',
-      '......................',
-      '......................',
-      '...................   ',
-    ],
-  },
-  {
-    id: 'muelles', name: 'MUELLES DE CARGA', color: 0xffc93c, at: [1, 24],
-    plan: [
-      'DD..CCCC...DD.........',
-      'DD..CCCC...DD.........',
-      'DD.........DD..CCCC...',
-      'DD.........DD..CCCC...',
-      '......................',
-      '......................',
-      '...CCCC...............',
-      '...CCCC......DD.......',
-      '.............DD.......',
-      '.............DD.......',
-      '......DD.....DD.......',
-      '......DD..............',
-      '......DD.......CCCC...',
-      '......DD.......CCCC...',
-      '......................',
-      '..CCCC...CCCC.........',
-      '..CCCC...CCCC......   ',
-    ],
-  },
-  {
-    id: 'jardin', name: 'JARDÍN SINTÉTICO', color: 0x34e08c, at: [30, 45],
-    plan: [
-      '     ..........     ',
-      '   ..............   ',
-      '  ...TT......TT...  ',
-      ' ....TT......TT.... ',
-      ' .................. ',
-      '......~~~~~~~~......',
-      '.TT..~~~~~~~~~~..TT.',
-      '.TT..~~~~SS~~~~..TT.',
-      '.....~~~~SS~~~~.....',
-      '......~~~~~~~~......',
-      ' .................. ',
-      ' ....TT......TT.... ',
-      '  ...TT......TT...  ',
-      '   ..............   ',
-      '     ..........     ',
-    ],
-  },
-];
-
-interface BridgePlan {
+export interface BridgePlan {
   a: SectorId;
   b: SectorId;
-  /** Oleada que hay que superar para que se tienda. */
+  /** Oleada del nivel que hay que superar para que se tienda. */
   after: number;
   /** Rectángulos (columna, fila, ancho, fondo) de `a` a `b`. */
   rects: readonly (readonly [number, number, number, number])[];
 }
 
-const BRIDGE_PLANS: readonly BridgePlan[] = [
-  { a: 'plaza', b: 'neon', after: 1, rects: [[49, 30, 5, 4]] },
-  { a: 'neon', b: 'helipuerto', after: 2, rects: [[58, 20, 3, 6]] },
-  { a: 'helipuerto', b: 'fundicion', after: 3, rects: [[42, 11, 5, 3]] },
-  { a: 'fundicion', b: 'muelles', after: 4, rects: [[20, 19, 3, 5]] },
-  { a: 'fundicion', b: 'plaza', after: 4, rects: [[36, 19, 3, 5]] },
-  { a: 'muelles', b: 'plaza', after: 5, rects: [[23, 30, 6, 4]] },
-  { a: 'plaza', b: 'jardin', after: 6, rects: [[38, 40, 3, 5]] },
-  { a: 'jardin', b: 'neon', after: 7, rects: [[50, 50, 13, 3], [60, 38, 3, 12]] },
-];
-
-/** Distrito de cada oleada: dos de presentación y después un circuito que se repite. */
-const OPENING: readonly SectorId[] = ['plaza', 'neon'];
-const CIRCUIT: readonly SectorId[] = ['helipuerto', 'fundicion', 'muelles', 'plaza', 'jardin', 'neon'];
-
-/** Par, para que el centro de la plaza caiga justo en el origen del mundo. */
-const COLS = 78;
-const ROWS = 64;
-export const NO_SECTOR = 255;
-
-/** Aspecto del suelo de una celda. */
-export const enum Tile {
-  None = 0,
-  Main = 1,
-  Side = 2,
-  Liquid = 3,
-  Bridge = 4,
+export interface LevelPlan {
+  id: LevelId;
+  name: string;
+  /** Distrito de cada una de sus oleadas. */
+  route: readonly SectorId[];
+  /** Celda (columna, fila) por la que se sale hacia el nivel siguiente. */
+  exit?: readonly [number, number];
+  sectors: readonly SectorPlan[];
+  bridges: readonly BridgePlan[];
 }
 
 export interface Prop {
@@ -232,8 +113,8 @@ export interface Sector {
   readonly index: number;
   readonly id: SectorId;
   readonly name: string;
-  /** Color distintivo: bordillos, carteles, plano y rótulos. */
   readonly color: number;
+  readonly liquid: LiquidKind;
   /** Rectángulo en metros. */
   readonly x0: number;
   readonly z0: number;
@@ -255,10 +136,9 @@ export interface Bridge {
 }
 
 export interface Level {
-  readonly cols: number;
-  readonly rows: number;
-  readonly halfW: number;
-  readonly halfD: number;
+  readonly index: number;
+  readonly id: LevelId;
+  readonly name: string;
   readonly ground: Uint8Array;
   readonly tile: Uint8Array;
   readonly sectorOf: Uint8Array;
@@ -267,21 +147,23 @@ export interface Level {
   readonly sectors: readonly Sector[];
   readonly bridges: readonly Bridge[];
   readonly props: readonly Prop[];
+  /** Distrito de cada oleada. */
+  readonly route: readonly Sector[];
+  /** Dónde se embarca hacia el nivel siguiente, si no se pasa directamente. */
+  readonly exit: { readonly x: number; readonly z: number; readonly sector: Sector } | null;
 }
 
 const NEIGHBOURS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 
-const build = (): Level => {
+const build = (level: LevelPlan, order: number): Level => {
   const n = COLS * ROWS;
-  const halfW = (COLS * CELL) / 2;
-  const halfD = (ROWS * CELL) / 2;
   const ground = new Uint8Array(n).fill(Solid.Void);
   const tile = new Uint8Array(n);
   const sectorOf = new Uint8Array(n).fill(NO_SECTOR);
   const top = new Float32Array(n);
   const props: Prop[] = [];
 
-  const sectors = SECTOR_PLANS.map(({ id, name, color, at: [c0, r0], plan }, index): Sector => {
+  const sectors = level.sectors.map(({ id, name, color, at: [c0, r0], liquid = 'lava', plan }, index): Sector => {
     const w = plan[0]!.length;
     const floor: number[] = [];
     const seen = new Set<number>();
@@ -326,20 +208,24 @@ const build = (): Level => {
         props.push({
           kind: p.kind, sector: index, seed: props.length, top: p.top,
           w: cMax - cMin + 1, d: rMax - rMin + 1,
-          x: (c0 + (cMin + cMax + 1) / 2) * CELL - halfW,
-          z: (r0 + (rMin + rMax + 1) / 2) * CELL - halfD,
+          x: (c0 + (cMin + cMax + 1) / 2) * CELL - HALF_W,
+          z: (r0 + (rMin + rMax + 1) / 2) * CELL - HALF_D,
         });
       }
     });
-    const x0 = c0 * CELL - halfW;
-    const z0 = r0 * CELL - halfD;
+    const x0 = c0 * CELL - HALF_W;
+    const z0 = r0 * CELL - HALF_D;
     const x1 = x0 + w * CELL;
     const z1 = z0 + plan.length * CELL;
-    return { index, id, name, color, x0, z0, x1, z1, x: (x0 + x1) / 2, z: (z0 + z1) / 2, floor };
+    return { index, id, name, color, liquid, x0, z0, x1, z1, x: (x0 + x1) / 2, z: (z0 + z1) / 2, floor };
   });
 
-  const find = (id: SectorId): number => SECTOR_PLANS.findIndex((s) => s.id === id);
-  const bridges = BRIDGE_PLANS.map(({ a, b, after, rects }, index): Bridge => {
+  const find = (id: SectorId): number => {
+    const at = level.sectors.findIndex((s) => s.id === id);
+    if (at < 0) throw new Error(`${level.id}: no existe el distrito ${id}`);
+    return at;
+  };
+  const bridges = level.bridges.map(({ a, b, after, rects }, index): Bridge => {
     const cells: number[] = [];
     const from = sectors[find(a)]!;
     for (const [c0, r0, w, d] of rects) {
@@ -354,26 +240,55 @@ const build = (): Level => {
       }
       // Se monta alejándose de donde viene: del sector de partida o del tramo anterior.
       const last = cells.length > 0 ? cells[cells.length - 1]! : -1;
-      const ox = last < 0 ? from.x : ((last % COLS) + 0.5) * CELL - halfW;
-      const oz = last < 0 ? from.z : (Math.floor(last / COLS) + 0.5) * CELL - halfD;
+      const ox = last < 0 ? from.x : ((last % COLS) + 0.5) * CELL - HALF_W;
+      const oz = last < 0 ? from.z : (Math.floor(last / COLS) + 0.5) * CELL - HALF_D;
       const along = w * CELL > d * CELL ? 'x' : 'z';
       const key = (i: number): number => along === 'x'
-        ? Math.abs(((i % COLS) + 0.5) * CELL - halfW - ox)
-        : Math.abs((Math.floor(i / COLS) + 0.5) * CELL - halfD - oz);
+        ? Math.abs(((i % COLS) + 0.5) * CELL - HALF_W - ox)
+        : Math.abs((Math.floor(i / COLS) + 0.5) * CELL - HALF_D - oz);
       cells.push(...part.sort((p, q) => key(p) - key(q)));
     }
     return { index, a: find(a), b: find(b), after, cells };
   });
 
-  return { cols: COLS, rows: ROWS, halfW, halfD, ground, tile, sectorOf, top, sectors, bridges, props };
+  const route = level.route.map((id) => sectors[find(id)]!);
+  const [c, r] = level.exit ?? [-1, -1];
+  const exit = c < 0 ? null : {
+    x: (c + 0.5) * CELL - HALF_W, z: (r + 0.5) * CELL - HALF_D, sector: sectors[sectorOf[r * COLS + c]!]!,
+  };
+  return { index: order, id: level.id, name: level.name, ground, tile, sectorOf, top, sectors, bridges, props, route, exit };
 };
 
-/** El mapa completo: seis distritos suspendidos sobre la ciudad y los puentes que los unen. */
-export const LEVEL: Level = build();
+/** Los niveles, en el orden en que se juegan. */
+export const LEVELS: readonly Level[] = [ciudad].map(build);
 
-/** Distrito donde se libra una oleada (la primera es la 1). */
-export const sectorForWave = (wave: number): Sector => {
-  const n = Math.max(1, wave) - 1;
-  const id = n < OPENING.length ? OPENING[n]! : CIRCUIT[(n - OPENING.length) % CIRCUIT.length]!;
-  return LEVEL.sectors.find((s) => s.id === id)!;
+/** Oleadas que tiene una vuelta completa a todos los niveles. */
+export const WAVES_PER_LAP = LEVELS.reduce((n, l) => n + l.route.length, 0);
+
+/** Situación de una oleada: su nivel, qué número hace dentro de él y cuántas vueltas completas van. */
+export interface Turn {
+  readonly level: Level;
+  /** 1 = la primera de su nivel. */
+  readonly local: number;
+  readonly lap: number;
+  readonly sector: Sector;
+}
+
+/** Las oleadas se cuentan seguidas de un nivel a otro; tras el último se vuelve a empezar, más difícil. */
+export const turnOf = (wave: number): Turn => {
+  let n = Math.max(1, wave) - 1;
+  const lap = Math.floor(n / WAVES_PER_LAP);
+  n %= WAVES_PER_LAP;
+  let i = 0;
+  while (n >= LEVELS[i]!.route.length) n -= LEVELS[i++]!.route.length;
+  const level = LEVELS[i]!;
+  return { level, local: n + 1, lap, sector: level.route[n]! };
 };
+
+/** Oleada con la que empieza un nivel en la primera vuelta. */
+export const firstWave = (level: Level): number =>
+  1 + LEVELS.slice(0, level.index).reduce((n, l) => n + l.route.length, 0);
+
+/** Aspecto de una celda; fuera del mapa no hay nada. */
+export const tileAt = ({ tile }: Level, c: number, r: number): Tile =>
+  c < 0 || r < 0 || c >= COLS || r >= ROWS ? Tile.None : tile[r * COLS + c]! as Tile;

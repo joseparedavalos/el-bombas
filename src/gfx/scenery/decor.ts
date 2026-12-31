@@ -1,6 +1,6 @@
 import { CELL, PAL } from '../../game/config';
-import { LEVEL, NO_SECTOR, Solid } from '../../game/level';
-import type { SectorId } from '../../game/level';
+import { COLS, HALF_D, HALF_W, NO_SECTOR, ROWS, Solid } from '../../game/level';
+import type { Level, Sector, SectorId } from '../../game/level';
 import { seeded, TAU } from '../../game/math';
 import type { Kit } from '../Kit';
 import { EDGE } from './structure';
@@ -190,19 +190,17 @@ export const DECOR: Record<SectorId, (k: Kit) => void> = {
 };
 
 /** Terrazas técnicas a distintas alturas alrededor de un distrito: dan profundidad al abismo. */
-export const buildDecks = (k: Kit, sector: number): void => {
-  const s = LEVEL.sectors[sector]!;
-  const { cols, rows, halfW, halfD, ground, tile, sectorOf } = LEVEL;
-  const rnd = seeded(sector * 97 + 13);
+export const buildDecks = (k: Kit, { ground, tile, sectorOf }: Level, s: Sector): void => {
+  const rnd = seeded(s.index * 97 + 13);
   const glow = EDGE[s.id];
   /** ¿Hay suelo o puente cerca de este punto? */
   const under = (x: number, z: number, r: number): boolean => {
     for (let dz = -r; dz <= r; dz += CELL) {
       for (let dx = -r; dx <= r; dx += CELL) {
-        const c = Math.floor((x + dx + halfW) / CELL);
-        const w = Math.floor((z + dz + halfD) / CELL);
-        if (c < 0 || w < 0 || c >= cols || w >= rows) continue;
-        const i = w * cols + c;
+        const c = Math.floor((x + dx + HALF_W) / CELL);
+        const w = Math.floor((z + dz + HALF_D) / CELL);
+        if (c < 0 || w < 0 || c >= COLS || w >= ROWS) continue;
+        const i = w * COLS + c;
         if (tile[i] !== 0 || (sectorOf[i] !== NO_SECTOR && ground[i] !== Solid.Void)) return true;
       }
     }

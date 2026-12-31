@@ -1,12 +1,12 @@
 import { CELL, PAL } from '../../game/config';
-import { LEVEL, Tile } from '../../game/level';
-import type { Bridge, SectorId } from '../../game/level';
+import { COLS, HALF_D, HALF_W, LEVELS, Tile } from '../../game/level';
+import type { Bridge, Level, Sector, SectorId } from '../../game/level';
 import { seeded } from '../../game/math';
 import type { Kit } from '../Kit';
 import type { Run } from './edges';
 
 /** Color de las luces de borde de cada distrito. */
-export const EDGE = Object.fromEntries(LEVEL.sectors.map((s) => [s.id, s.color])) as Record<SectorId, number>;
+export const EDGE = Object.fromEntries(LEVELS.flatMap((l) => l.sectors).map((s) => [s.id, s.color])) as Record<SectorId, number>;
 
 const BODY: Record<SectorId, number> = {
   plaza: 0x4a5668, neon: 0x4d4560, helipuerto: 0x566475, fundicion: 0x5b463c, muelles: 0x565c50, jardin: 0x5f7370,
@@ -62,12 +62,11 @@ const bank = (k: Kit, l: number, body: number): void => {
 const TURN: Record<Run['side'], number> = { s: 0, e: Math.PI / 2, n: Math.PI, w: -Math.PI / 2 };
 
 /** Bordillos y cantos de un distrito. */
-export const buildEdges = (k: Kit, runs: readonly Run[], sector: number): void => {
-  const { id } = LEVEL.sectors[sector]!;
+export const buildEdges = (k: Kit, runs: readonly Run[], { id, index }: Sector): void => {
   const body = BODY[id];
   const glow = EDGE[id];
   runs.forEach((run, i) => {
-    if (run.sector !== sector) return;
+    if (run.sector !== index) return;
     k.group({ at: [run.x, 0, run.z], rot: [0, TURN[run.side], 0] }, () => {
       if (run.over === Tile.Bridge) return skirtOnly(k, run, body, glow, i);
       const liquid = run.over === Tile.Liquid;
@@ -95,8 +94,7 @@ const skirtOnly = (k: Kit, run: Run, body: number, glow: number, seed: number): 
 };
 
 /** Pilares que sostienen cada plataforma y se pierden en la bruma. */
-export const buildPylons = (k: Kit, sector: number): void => {
-  const s = LEVEL.sectors[sector]!;
+export const buildPylons = (k: Kit, s: Sector): void => {
   const glow = EDGE[s.id];
   const n = Math.max(2, Math.round((s.x1 - s.x0) / 10));
   for (let i = 0; i < n; i++) {
@@ -119,10 +117,9 @@ export interface Mouth {
   heading: number;
 }
 
-export const findMouths = (runs: readonly Run[]): Mouth[] => {
-  const { cols, halfW, halfD, bridges } = LEVEL;
+export const findMouths = ({ bridges }: Level, runs: readonly Run[]): Mouth[] => {
   const owner = (x: number, z: number): Bridge | undefined => {
-    const i = Math.floor((z + halfD) / CELL) * cols + Math.floor((x + halfW) / CELL);
+    const i = Math.floor((z + HALF_D) / CELL) * COLS + Math.floor((x + HALF_W) / CELL);
     return bridges.find((b) => b.cells.includes(i));
   };
   const out: Mouth[] = [];

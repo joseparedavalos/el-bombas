@@ -15,6 +15,7 @@ import type { Command } from '../input/InputManager';
 import type { Texture } from 'three';
 import { UI } from '../ui/UI';
 import type { Option } from '../ui/UI';
+import { LEVELS } from './level';
 import { damp } from './math';
 import { load, loadBest, save } from './storage';
 import { TimeFlow } from './TimeFlow';
@@ -59,7 +60,7 @@ export class Game {
     await paint();
     const world = new World();
     const noise = makeNoiseTexture();
-    const scenery = new Scenery(stage, world.sectors.spans, noise);
+    const scenery = new Scenery(stage, LEVELS[0]!, world.sectors.spansOf(LEVELS[0]!), noise);
     stage.scene.add(scenery.root);
     progress(0.55);
     await paint();

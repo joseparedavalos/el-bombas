@@ -1,6 +1,6 @@
 import { CELL, WAVES } from '../game/config';
-import { LEVEL, NO_SECTOR, Solid, sectorForWave } from '../game/level';
-import type { Bridge, Sector } from '../game/level';
+import { LEVELS, NO_SECTOR, Solid, turnOf } from '../game/level';
+import type { Bridge, Level, Sector } from '../game/level';
 import { Mask } from '../game/MapGrid';
 import type { Vec2 } from '../game/MapGrid';
 import { clamp, clamp01, rand, TAU } from '../game/math';
@@ -33,11 +33,14 @@ const ARROWS = 9;
  * dónde se llega. Superar una oleada abre camino hacia la siguiente.
  */
 export class SectorSystem {
-  readonly spans: readonly Span[] = LEVEL.bridges.map((bridge) => ({
+  /** Estado de los puentes de cada nivel. */
+  private readonly all: readonly (readonly Span[])[] = LEVELS.map((l) => l.bridges.map((bridge) => ({
     bridge, t: -1, placed: 0, step: clamp(1.7 / bridge.cells.length, 0.022, 0.075),
-  }));
+  })));
+  /** Los del nivel en juego. */
+  spans = this.all[0]!;
   /** Distrito de la próxima oleada (o de la que se está librando). */
-  target: Sector = sectorForWave(1);
+  target: Sector = turnOf(1).sector;
   /** Hay que ir hacia allí: se enciende la guía. */
   guiding = false;
   /** Distrito que pisa el jugador, o el último que pisó si va por un puente. */
@@ -59,15 +62,21 @@ export class SectorSystem {
     this.nav = new NavField(world.grid);
   }
 
-  /** Prepara el mapa como si se hubieran superado `cleared` oleadas. Va después de `grid.reset()`. */
+  spansOf(level: Level): readonly Span[] {
+    return this.all[level.index]!;
+  }
+
+  /** Prepara el mapa como si se hubieran superado `cleared` oleadas. Va después de `grid.load()`. */
   reset(cleared: number): void {
+    const { level, local, sector } = turnOf(cleared + 1);
+    this.spans = this.spansOf(level);
     for (const s of this.spans) {
-      const open = s.bridge.after <= cleared;
+      const open = s.bridge.after < local;
       s.t = open ? 1e3 : -1;
       s.placed = open ? s.bridge.cells.length : 0;
       if (open) for (const c of s.bridge.cells) this.world.grid.set(c, Solid.Empty);
     }
-    this.current = this.target = sectorForWave(cleared + 1);
+    this.current = this.target = sector;
     this.seen.clear();
     this.guiding = false;
     this.inside = 1;
@@ -77,13 +86,14 @@ export class SectorSystem {
 
   /** Oleada superada: tiende los puentes que toquen y señala el siguiente destino. */
   advance(cleared: number): void {
+    const { local, sector } = turnOf(cleared + 1);
     for (const s of this.spans) {
-      if (s.t >= 0 || s.bridge.after > cleared) continue;
+      if (s.t >= 0 || s.bridge.after >= local) continue;
       s.t = 0;
       const at = this.world.grid.center(s.bridge.cells[0]!);
       this.world.bus.emit('bridge:open', { bridge: s.bridge, x: at.x, z: at.z });
     }
-    this.target = sectorForWave(cleared + 1);
+    this.target = sector;
     this.guiding = true;
     this.inside = this.current === this.target ? this.inside : 0;
     this.refresh = 0;
@@ -116,7 +126,7 @@ export class SectorSystem {
     else {
       if (index !== this.current.index) this.inside = 0;
       this.inside += dt;
-      this.current = LEVEL.sectors[index]!;
+      this.current = grid.level.sectors[index]!;
       if (!this.seen.has(index)) {
         this.seen.add(index);
         bus.emit('sector:enter', { sector: this.current, first: this.seen.size > 1 });

@@ -1,8 +1,8 @@
 import { InstancedMesh, Object3D } from 'three';
 import type { BufferGeometry } from 'three';
 import { BLASTS, BOMB, CRATES } from '../game/config';
-import { LEVEL, Solid } from '../game/level';
-import type { Sector } from '../game/level';
+import { COLS, Solid } from '../game/level';
+import type { Level, Sector } from '../game/level';
 import type { Vec2 } from '../game/MapGrid';
 import { chance, clamp, pick, shuffle } from '../game/math';
 import type { World } from '../game/World';
@@ -39,15 +39,13 @@ const seen = (dx: number, dz: number): boolean => dz > -NORTH && dz < SOUTH && M
  * Celdas de un distrito donde puede haber una caja: las que tienen suelo por
  * los ocho lados. Así ningún paso ni borde queda nunca bloqueado.
  */
-const slotsOf = (s: Sector): number[] => {
-  const { cols, ground } = LEVEL;
-  return s.floor.filter((i) => {
+const slotsOf = ({ ground }: Level, s: Sector): number[] =>
+  s.floor.filter((i) => {
     for (let dr = -1; dr <= 1; dr++) {
-      for (let dc = -1; dc <= 1; dc++) if (ground[i + dr * cols + dc] !== Solid.Empty) return false;
+      for (let dc = -1; dc <= 1; dc++) if (ground[i + dr * COLS + dc] !== Solid.Empty) return false;
     }
     return true;
   });
-};
 
 /** Cajas y barriles: reparto, rotura, explosión en cadena y reabastecimiento aéreo. */
 export class CrateSystem {
@@ -59,7 +57,9 @@ export class CrateSystem {
   /** Barriles ya encendidos: siguen en pie hasta que les llega la cadena. */
   private readonly lit = new Map<number, number>();
   private readonly dummy = new Object3D();
-  private readonly slots = LEVEL.sectors.map(slotsOf);
+  /** Por distrito del nivel en juego. */
+  private slots: number[][] = [];
+  private level: Level | null = null;
   private shown = -1;
   private readonly shownAt: Vec2 = { x: 0, z: 0 };
 
@@ -86,7 +86,13 @@ export class CrateSystem {
   reset(): void {
     this.falling.length = 0;
     this.lit.clear();
-    for (const s of LEVEL.sectors) for (const f of this.plan(s, 1)) this.world.grid.set(f.cell, f.solid);
+    const { grid } = this.world;
+    const { level } = grid;
+    if (level !== this.level) {
+      this.level = level;
+      this.slots = level.sectors.map((s) => slotsOf(level, s));
+    }
+    for (const s of level.sectors) for (const f of this.plan(s, 1)) grid.set(f.cell, f.solid);
     this.shown = -1;
   }
 

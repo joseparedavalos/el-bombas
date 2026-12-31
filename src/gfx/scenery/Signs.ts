@@ -1,7 +1,7 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, ShaderMaterial, UniformsLib, UniformsUtils } from 'three';
 import type { IUniform } from 'three';
 import { CELL } from '../../game/config';
-import { LEVEL } from '../../game/level';
+import type { Level } from '../../game/level';
 import { lerp, TAU } from '../../game/math';
 import { premultiplied } from '../batches';
 import type { RGB } from '../batches';
@@ -76,7 +76,7 @@ interface Sign {
 export class Signs {
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
   /** 0 = barrera cerrada, 1 = puente abierto. */
-  readonly gates: IUniform<number[]> = { value: LEVEL.bridges.map(() => 0) };
+  readonly gates: IUniform<number[]>;
 
   private readonly position: number[] = [];
   private readonly uv: number[] = [];
@@ -86,9 +86,10 @@ export class Signs {
   private readonly index: number[] = [];
   private readonly atlas = drawAtlas();
 
-  constructor(anisotropy: number, time: IUniform<number>, mouths: readonly Mouth[]) {
+  constructor(level: Level, anisotropy: number, time: IUniform<number>, mouths: readonly Mouth[]) {
+    this.gates = { value: level.bridges.map(() => 0) };
     let n = 0;
-    for (const p of LEVEL.props) {
+    for (const p of level.props) {
       if (p.kind !== 'edificio') continue;
       const w = p.w * CELL;
       const front = p.z + (p.d * CELL) / 2;
@@ -123,7 +124,7 @@ export class Signs {
     const mat = premultiplied(
       /* glsl */ `
       attribute vec2 aLocal; attribute vec3 color; attribute vec3 aLook;
-      uniform float uGate[ ${LEVEL.bridges.length} ];
+      uniform float uGate[ ${level.bridges.length} ];
       varying vec2 vUv; varying vec2 vLocal; varying vec3 vColor; varying vec3 vLook;
       #include <fog_pars_vertex>
       void main() {

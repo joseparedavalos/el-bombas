@@ -1,6 +1,6 @@
 import { CELL, PAL } from '../../game/config';
-import { LEVEL, Tile } from '../../game/level';
-import type { Prop, PropKind } from '../../game/level';
+import { COLS, HALF_D, HALF_W, Tile } from '../../game/level';
+import type { Level, Prop, PropKind } from '../../game/level';
 import { seeded } from '../../game/math';
 import type { Kit, V3 } from '../Kit';
 
@@ -14,7 +14,7 @@ const BLACK = { color: 0x14171e, metal: 0.4, rough: 0.6 } as const;
 const STEEL = { color: 0x7f8da3, metal: 0.82, rough: 0.34 } as const;
 const GUN = { color: 0x3a4454, metal: 0.72, rough: 0.44 } as const;
 
-type Model = (k: Kit, p: Prop) => void;
+type Model = (k: Kit, p: Prop, level: Level) => void;
 
 /** Generador: bloque indestructible con núcleo de energía. */
 const generador: Model = (k) => {
@@ -37,13 +37,12 @@ const generador: Model = (k) => {
 const NEON = [0xff3fc8, 0x2fe6ff, 0xffb02e, 0x9a6bff, 0x46ffa0, 0xff5a4a] as const;
 
 /** Metros libres detrás (al norte) de un objeto hasta el siguiente suelo que se puede pisar. */
-const roomBehind = (p: Prop): number => {
-  const { cols, halfW, halfD, tile } = LEVEL;
-  const c0 = Math.round((p.x + halfW) / CELL - p.w / 2);
-  const r0 = Math.round((p.z + halfD) / CELL - p.d / 2);
+const roomBehind = (p: Prop, { tile }: Level): number => {
+  const c0 = Math.round((p.x + HALF_W) / CELL - p.w / 2);
+  const r0 = Math.round((p.z + HALF_D) / CELL - p.d / 2);
   for (let n = 1; r0 - n >= 0; n++) {
     for (let c = c0 - 1; c <= c0 + p.w; c++) {
-      const t = tile[(r0 - n) * cols + c];
+      const t = tile[(r0 - n) * COLS + c];
       if (t === Tile.Main || t === Tile.Side || t === Tile.Bridge) return (n - 1) * CELL;
     }
   }
@@ -53,21 +52,21 @@ const roomBehind = (p: Prop): number => {
 const SIGHT = 1.376;
 
 /** Alto y fondo de un edificio, y el centro de ese fondo respecto a su huella. */
-export const towerOf = (p: Prop): { h: number; d: number; z: number } => {
+export const towerOf = (p: Prop, level: Level): { h: number; d: number; z: number } => {
   const rnd = seeded(p.seed * 31 + 7);
   const h = 6.6 + rnd() * 3.4;
   // Crece hacia el norte, fuera del suelo que se pisa: así parece un edificio y no un tabique.
   // Pero sin acercarse tanto al distrito de detrás como para taparlo.
-  const extra = Math.max(0, Math.min(3.4 + rnd() * 1.6, roomBehind(p) - (h + 1.6) / SIGHT));
+  const extra = Math.max(0, Math.min(3.4 + rnd() * 1.6, roomBehind(p, level) - (h + 1.6) / SIGHT));
   const d = p.d * CELL + extra;
   return { h, d, z: (p.d * CELL - d) / 2 };
 };
 
 /** Bloque de viviendas de la avenida: comercio abajo, ventanas y balcones arriba, azotea con trastos. */
-const edificio: Model = (k, p) => {
+const edificio: Model = (k, p, level) => {
   const rnd = seeded(p.seed * 17 + 3);
   const w = p.w * CELL;
-  const { h, d, z: back } = towerOf(p);
+  const { h, d, z: back } = towerOf(p, level);
   const tone = [0x3b3350, 0x2f3b52, 0x46323f, 0x30444a][p.seed % 4]!;
   const a = NEON[p.seed % NEON.length]!;
   const b = NEON[(p.seed + 2) % NEON.length]!;

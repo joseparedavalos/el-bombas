@@ -6,7 +6,7 @@ import { clamp, seeded, TAU } from '../../game/math';
 import { fbm, grimeCanvas, makeCanvas, strokeLine } from '../textures';
 import type { Ctx } from '../textures';
 
-/** Acabados de suelo: cada uno es una capa de las texturas. */
+/** Acabados de suelo. Cada nivel elige los suyos: uno por capa de textura. */
 export const enum Finish {
   /** Planchas de acero atornilladas. */
   Plate = 0,
@@ -539,9 +539,13 @@ const hex: Layer = {
 
 // ----------------------------------------------------------------- montaje
 
-const LAYERS: readonly Layer[] = [plate, asphalt, paving, concrete, hex];
+const LAYERS: Record<Finish, Layer> = {
+  [Finish.Plate]: plate, [Finish.Asphalt]: asphalt, [Finish.Paving]: paving, [Finish.Concrete]: concrete, [Finish.Hex]: hex,
+};
 
 export interface FloorLayers {
+  /** Acabado de cada capa, en orden. */
+  readonly finishes: readonly Finish[];
   /** rgb = color, a = máscara de luz. */
   readonly color: DataArrayTexture;
   /** rg = normal, b = rugosidad, a = metal. */
@@ -554,8 +558,8 @@ const pixels = (size: number, draw: (g: Ctx, s: number) => void): Uint8ClampedAr
   return g.getImageData(0, 0, size, size).data;
 };
 
-const arrayTexture = (data: Uint8Array, size: number, srgb: boolean, anisotropy: number): DataArrayTexture => {
-  const t = new DataArrayTexture(data as Uint8Array<ArrayBuffer>, size, size, LAYERS.length);
+const arrayTexture = (data: Uint8Array, size: number, depth: number, srgb: boolean, anisotropy: number): DataArrayTexture => {
+  const t = new DataArrayTexture(data as Uint8Array<ArrayBuffer>, size, size, depth);
   t.format = RGBAFormat;
   t.type = UnsignedByteType;
   t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace;
@@ -568,13 +572,14 @@ const arrayTexture = (data: Uint8Array, size: number, srgb: boolean, anisotropy:
   return t;
 };
 
-/** Pinta las cinco capas de suelo. Ocurre una sola vez, tras la pantalla de carga. */
-export const makeFloorLayers = (high: boolean, anisotropy: number): FloorLayers => {
+/** Pinta las capas de suelo de un nivel. Ocurre una sola vez, tras una pantalla de carga. */
+export const makeFloorLayers = (finishes: readonly Finish[], high: boolean, anisotropy: number): FloorLayers => {
   const cs = high ? 1024 : 512;
   const ds = 512;
-  const color = new Uint8Array(cs * cs * 4 * LAYERS.length);
-  const detail = new Uint8Array(ds * ds * 4 * LAYERS.length);
-  LAYERS.forEach((layer, l) => {
+  const color = new Uint8Array(cs * cs * 4 * finishes.length);
+  const detail = new Uint8Array(ds * ds * 4 * finishes.length);
+  finishes.forEach((finish, l) => {
+    const layer = LAYERS[finish];
     const albedo = pixels(cs, (g, s) => layer.paint(g, s));
     const { light } = layer;
     const lit = light ? pixels(cs, (g, s) => {
@@ -604,5 +609,6 @@ export const makeFloorLayers = (high: boolean, anisotropy: number): FloorLayers 
       }
     }
   });
-  return { color: arrayTexture(color, cs, true, anisotropy), detail: arrayTexture(detail, ds, false, anisotropy) };
+  const depth = finishes.length;
+  return { finishes, color: arrayTexture(color, cs, depth, true, anisotropy), detail: arrayTexture(detail, ds, depth, false, anisotropy) };
 };

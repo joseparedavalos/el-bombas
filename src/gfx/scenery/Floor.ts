@@ -1,13 +1,12 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardMaterial } from 'three';
 import type { WebGLProgramParametersWithUniforms } from 'three';
 import { CELL } from '../../game/config';
-import { LEVEL, Solid, Tile } from '../../game/level';
-import type { SectorId } from '../../game/level';
+import { COLS, HALF_D, HALF_W, ROWS, Solid, Tile, tileAt } from '../../game/level';
+import type { Level, SectorId } from '../../game/level';
 import { seeded } from '../../game/math';
 import type { RGB } from '../batches';
 import { rgb } from '../color';
-import { tileAt } from './edges';
-import { FLOOR_TILE, Finish, makeFloorLayers } from './floorLayers';
+import { FLOOR_TILE, Finish } from './floorLayers';
 import type { FloorLayers } from './floorLayers';
 import { EDGE } from './structure';
 
@@ -21,7 +20,7 @@ const LOOK: Record<SectorId, { main: Finish; side: Finish; tint: readonly [numbe
   jardin: { main: Finish.Hex, side: Finish.Hex, tint: [0.94, 1.06, 0.98], light: 0x54ffa6 },
 };
 
-/** PBR del suelo con las cinco capas en una sola textura: un material y una draw call para todo el mapa. */
+/** PBR del suelo con todas sus capas en una sola textura: un material y una draw call para todo el mapa. */
 class FloorMaterial extends MeshStandardMaterial {
   readonly fx = { uPulse: { value: 1 }, uAlarm: { value: 0 } };
 
@@ -82,12 +81,12 @@ interface Spill {
 
 const NEON = [0xff3fc8, 0x2fe6ff, 0xffb02e, 0x9a6bff, 0x46ffa0, 0xff5a4a] as const;
 
-const findSpills = (): Spill[] => {
+const findSpills = ({ props }: Level): Spill[] => {
   const out: Spill[] = [];
   const add = (x: number, z: number, r: number, hex: number, gain: number): void => {
     out.push({ x, z, r, color: rgb(hex, gain) });
   };
-  for (const p of LEVEL.props) {
+  for (const p of props) {
     const south = p.z + (p.d * CELL) / 2;
     const w = p.w * CELL;
     if (p.kind === 'generador') add(p.x, p.z, 3.6, 0x2ff0ff, 1.5);
@@ -100,14 +99,12 @@ const findSpills = (): Spill[] => {
   return out;
 };
 
-const hidesLight = (i: number): boolean => LEVEL.ground[i] === Solid.Block && LEVEL.top[i]! > 0.9;
-
-/** Suelo de los seis distritos, con sombra de contacto horneada junto a los objetos. */
+/** Suelo de todos los distritos de un nivel, con sombra de contacto horneada junto a los objetos. */
 export class Floor {
   readonly mesh: Mesh<BufferGeometry, FloorMaterial>;
 
-  constructor(high: boolean, anisotropy: number) {
-    const { cols, rows, halfW, halfD, tile, sectorOf } = LEVEL;
+  constructor(level: Level, layers: FloorLayers) {
+    const { tile, sectorOf, sectors, ground, top } = level;
     const position: number[] = [];
     const normal: number[] = [];
     const color: number[] = [];
@@ -116,7 +113,8 @@ export class Floor {
     const spill: number[] = [];
     const index: number[] = [];
     const rnd = seeded(3);
-    const spills = findSpills();
+    const spills = findSpills(level);
+    const hidesLight = (i: number): boolean => ground[i] === Solid.Block && top[i]! > 0.9;
 
     // Cuánta luz llega a cada esquina de celda según lo que la rodea.
     const shade = (c: number, r: number): number => {
@@ -124,8 +122,8 @@ export class Floor {
       for (const [dc, dr] of [[-1, -1], [0, -1], [-1, 0], [0, 0]] as const) {
         const cc = c + dc;
         const rr = r + dr;
-        if (cc < 0 || rr < 0 || cc >= cols || rr >= rows) continue;
-        const i = rr * cols + cc;
+        if (cc < 0 || rr < 0 || cc >= COLS || rr >= ROWS) continue;
+        const i = rr * COLS + cc;
         if (hidesLight(i)) k -= 0.19;
         else if (tile[i] === Tile.None) k -= 0.045;
       }
@@ -134,8 +132,8 @@ export class Floor {
 
     // Color que recibe una esquina: objetos encendidos, bordillos, lava y agua.
     const colored = (c: number, r: number, sector: number): RGB => {
-      const x = c * CELL - halfW;
-      const z = r * CELL - halfD;
+      const x = c * CELL - HALF_W;
+      const z = r * CELL - HALF_D;
       const sum: [number, number, number] = [0, 0, 0];
       const add = (rgb_: RGB, k: number): void => {
         for (let j = 0; j < 3; j++) sum[j]! += rgb_[j]! * k;
@@ -144,37 +142,37 @@ export class Floor {
         const d = Math.hypot(s.x - x, s.z - z);
         if (d < s.r) add(s.color, (1 - d / s.r) ** 2);
       }
-      const { id } = LEVEL.sectors[sector]!;
+      const { id, liquid } = sectors[sector]!;
       let edge = 0;
       let wet = 0;
       for (let dr = -2; dr < 2; dr++) {
         for (let dc = -2; dc < 2; dc++) {
           const near = dc >= -1 && dc < 1 && dr >= -1 && dr < 1;
-          const what = tileAt(c + dc, r + dr);
+          const what = tileAt(level, c + dc, r + dr);
           if (what === Tile.Liquid) wet = Math.max(wet, near ? 1 : 0.32);
           else if (near && what === Tile.None) edge = 1;
         }
       }
       if (edge) add(rgb(EDGE[id]), 0.9);
-      if (wet) add(id === 'jardin' ? rgb(0x40ffc0) : rgb(0xff5a10), id === 'jardin' ? wet * 1.2 : wet * 5);
+      if (wet) add(liquid === 'water' ? rgb(0x40ffc0) : rgb(0xff5a10), liquid === 'water' ? wet * 1.2 : wet * 5);
       return sum;
     };
 
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const i = r * cols + c;
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const i = r * COLS + c;
         const t = tile[i];
         if (t !== Tile.Main && t !== Tile.Side) continue;
-        const look = LOOK[LEVEL.sectors[sectorOf[i]!]!.id];
+        const look = LOOK[sectors[sectorOf[i]!]!.id];
         const base = position.length / 3;
         const k = 0.95 + rnd() * 0.1;
         const lit = rgb(look.light, 1.5);
         for (const [dc, dr] of [[0, 0], [1, 0], [1, 1], [0, 1]] as const) {
-          position.push((c + dc) * CELL - halfW, 0, (r + dr) * CELL - halfD);
+          position.push((c + dc) * CELL - HALF_W, 0, (r + dr) * CELL - HALF_D);
           normal.push(0, 1, 0);
           const a = shade(c + dc, r + dr) * k;
           color.push(look.tint[0] * a, look.tint[1] * a, look.tint[2] * a);
-          layer.push(t === Tile.Side ? look.side : look.main);
+          layer.push(layers.finishes.indexOf(t === Tile.Side ? look.side : look.main));
           light.push(...lit);
           spill.push(...colored(c + dc, r + dr, sectorOf[i]!));
         }
@@ -189,7 +187,7 @@ export class Floor {
     g.setAttribute('aLight', new Float32BufferAttribute(light, 3));
     g.setAttribute('aSpill', new Float32BufferAttribute(spill, 3));
     g.setIndex(index);
-    this.mesh = new Mesh(g, new FloorMaterial(makeFloorLayers(high, anisotropy)));
+    this.mesh = new Mesh(g, new FloorMaterial(layers));
     this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
   }

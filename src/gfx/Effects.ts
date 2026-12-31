@@ -2,7 +2,7 @@ import type { Texture } from 'three';
 import { POWERS } from '../entities/PowerUp';
 import type { Robot } from '../entities/robots/Robot';
 import { ROBOTS } from '../game/config';
-import { LEVEL, Tile } from '../game/level';
+import { Tile } from '../game/level';
 import type { SectorId } from '../game/level';
 import { chance, clamp, clamp01, damp, easeOutCubic, rand, TAU } from '../game/math';
 import type { TimeFlow } from '../game/TimeFlow';
@@ -358,7 +358,7 @@ export class Effects {
       this.sparks(x, -0.2, z, Math.round(10 * size) + 3, 4, 0.6, tint, 0, -6, 0);
       return;
     }
-    const lava = LEVEL.sectors[grid.sector(x, z)]?.id === 'fundicion';
+    const lava = grid.level.sectors[grid.sector(x, z)]?.liquid === 'lava';
     const n = 0.6 + size;
     this.after(0.16, () => {
       const color = lava ? FIRE : SPRAY;

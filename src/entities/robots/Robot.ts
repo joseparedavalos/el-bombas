@@ -1,6 +1,6 @@
 import { ELITE, ROBOTS, WAVES, isBossKind } from '../../game/config';
 import type { RobotKind, RobotStats } from '../../game/config';
-import { LEVEL, Solid } from '../../game/level';
+import { HALF_D, HALF_W, Solid } from '../../game/level';
 import { Mask } from '../../game/MapGrid';
 import type { Vec2 } from '../../game/MapGrid';
 import type { AlertKind } from '../../game/events';
@@ -143,8 +143,8 @@ export abstract class Robot implements Vec2 {
     this.x += (this.vx + this.knockX) * dt;
     this.z += (this.vz + this.knockZ) * dt;
     if (this.flying) {
-      this.x = clamp(this.x, -LEVEL.halfW, LEVEL.halfW);
-      this.z = clamp(this.z, -LEVEL.halfD, LEVEL.halfD);
+      this.x = clamp(this.x, -HALF_W, HALF_W);
+      this.z = clamp(this.z, -HALF_D, HALF_D);
     } else this.walk();
     // Quien se queda muy atrás se teletransporta: la pelea no se enfría.
     this.stray = this.world.sectors.strayed(this.x, this.z) ? this.stray + dt : 0;

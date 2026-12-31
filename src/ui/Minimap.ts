@@ -1,5 +1,5 @@
 import { ROBOTS } from '../game/config';
-import { LEVEL, Solid, Tile } from '../game/level';
+import { COLS, HALF_D, HALF_W, ROWS, Solid, Tile } from '../game/level';
 import type { World } from '../game/World';
 import { css, h } from './dom';
 
@@ -21,8 +21,8 @@ export class Minimap {
     this.root = h('canvas', 'map');
     this.base = h('canvas');
     for (const c of [this.root, this.base]) {
-      c.width = LEVEL.cols * S;
-      c.height = LEVEL.rows * S;
+      c.width = COLS * S;
+      c.height = ROWS * S;
     }
     this.root.setAttribute('aria-hidden', 'true');
     this.ctx = this.root.getContext('2d')!;
@@ -30,18 +30,18 @@ export class Minimap {
 
   private paintBase(): void {
     const g = this.base.getContext('2d')!;
-    const { cols, rows, tile, ground, sectorOf, sectors, bridges } = LEVEL;
+    const { tile, ground, sectorOf, sectors, bridges } = this.world.grid.level;
     const { spans, target } = this.world.sectors;
     g.clearRect(0, 0, this.base.width, this.base.height);
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const i = r * cols + c;
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const i = r * COLS + c;
         const t = tile[i];
         if (t === Tile.None || t === Tile.Bridge) continue;
         const s = sectors[sectorOf[i]!]!;
         const goal = s === target;
         g.globalAlpha = t === Tile.Liquid ? 0.95 : ground[i] === Solid.Block ? 0.2 : goal ? 0.72 : 0.36;
-        g.fillStyle = t === Tile.Liquid ? (s.id === 'jardin' ? '#0fb8a0' : '#ff6a10') : css(s.color);
+        g.fillStyle = t === Tile.Liquid ? (s.liquid === 'water' ? '#0fb8a0' : '#ff6a10') : css(s.color);
         g.fillRect(c * S, r * S, S, S);
       }
     }
@@ -51,7 +51,7 @@ export class Minimap {
       const { placed } = spans[b.index]!;
       for (let k = 0; k < placed; k++) {
         const i = b.cells[k]!;
-        g.fillRect((i % cols) * S, Math.floor(i / cols) * S, S, S);
+        g.fillRect((i % COLS) * S, Math.floor(i / COLS) * S, S, S);
       }
     }
     g.globalAlpha = 1;
@@ -62,8 +62,8 @@ export class Minimap {
     this.wait -= dt;
     if (this.wait > 0) return;
     this.wait = EVERY;
-    const { sectors, robots, powers, player: p } = this.world;
-    const state = `${sectors.target.index}/${sectors.spans.reduce((n, s) => n + s.placed, 0)}`;
+    const { grid, sectors, robots, powers, player: p } = this.world;
+    const state = `${grid.level.id}/${sectors.target.index}/${sectors.spans.reduce((n, s) => n + s.placed, 0)}`;
     if (state !== this.drawn) {
       this.drawn = state;
       this.paintBase();
@@ -71,8 +71,8 @@ export class Minimap {
 
     const g = this.ctx;
     const { width: w, height: hgt } = this.root;
-    const px = (x: number): number => ((x + LEVEL.halfW) / (LEVEL.halfW * 2)) * w;
-    const pz = (z: number): number => ((z + LEVEL.halfD) / (LEVEL.halfD * 2)) * hgt;
+    const px = (x: number): number => ((x + HALF_W) / (HALF_W * 2)) * w;
+    const pz = (z: number): number => ((z + HALF_D) / (HALF_D * 2)) * hgt;
     g.clearRect(0, 0, w, hgt);
     g.drawImage(this.base, 0, 0);
 

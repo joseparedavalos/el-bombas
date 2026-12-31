@@ -1,8 +1,8 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, MeshLambertMaterial } from 'three';
 import type { Texture, WebGLProgramParametersWithUniforms } from 'three';
 import { CELL, PAL } from '../../game/config';
-import { LEVEL, Tile } from '../../game/level';
-import type { Sector, SectorId } from '../../game/level';
+import { Tile } from '../../game/level';
+import type { Level, Sector, SectorId } from '../../game/level';
 import { TAU } from '../../game/math';
 import { rgb } from '../color';
 import { bombGlyph, hazard, strokeLine } from '../textures';
@@ -20,7 +20,7 @@ const SHORT: Record<SectorId, string> = {
   plaza: 'PLAZA', neon: 'NEÓN', helipuerto: 'HELIPUERTO', fundicion: 'FUNDICIÓN', muelles: 'MUELLES', jardin: 'JARDÍN',
 };
 
-const drawAtlas = (): Atlas => {
+const drawAtlas = ({ sectors }: Level): Atlas => {
   const a = new Atlas(2048, 1024);
   a.add('emblema', 400, 400, (g, s) => {
     const c = s / 2;
@@ -86,8 +86,8 @@ const drawAtlas = (): Atlas => {
   });
   a.add('solido', 16, 16, (g, s) => g.fillRect(0, 0, s, s));
   a.add('peligro', 1024, 48, (g, w, h) => hazard(g, 0, 0, w, h, w / 16, '#fff'));
-  for (const s of LEVEL.sectors) a.text(`nombre-${s.id}`, 660, 76, s.name);
-  for (const id of Object.keys(SHORT) as SectorId[]) a.text(`corto-${id}`, 320, 72, SHORT[id]);
+  for (const s of sectors) a.text(`nombre-${s.id}`, 660, 76, s.name);
+  for (const { id } of sectors) a.text(`corto-${id}`, 320, 72, SHORT[id]);
   for (let i = 1; i <= 6; i++) a.text(`n${i}`, 150, 130, `0${i}`);
   a.text('despacio', 320, 90, 'DESPACIO');
   a.text('no-saltar', 420, 56, 'PROHIBIDO SALTAR');
@@ -225,7 +225,7 @@ class Painter {
   }
 }
 
-const paintDistrict: Record<SectorId, (p: Painter, s: Sector) => void> = {
+const paintDistrict: Record<SectorId, (p: Painter, s: Sector, level: Level) => void> = {
   plaza(p, s) {
     p.arc(0, 0, 4.35, 0.09, { color: PAL.cyan, alpha: 0.5, glow: 0.35 });
     p.put('emblema', 0, 0, 7.4, undefined, { color: YELLOW, alpha: 0.62 });
@@ -265,10 +265,10 @@ const paintDistrict: Record<SectorId, (p: Painter, s: Sector) => void> = {
     p.put('caliente', s.x, -28.6, 5.2, undefined, { color: YELLOW, alpha: 0.55 });
     p.stripes(s.x0 + 0.6, -40.1, s.x1 - 0.6, -40.1, 0.34, { color: YELLOW, alpha: 0.4 });
   },
-  muelles(p, s) {
+  muelles(p, s, level) {
     p.dashes(s.x0 + 0.8, -4.5, s.x1 - 0.8, -4.5, 0.15, 1.4, 1.1, { alpha: 0.6 });
     let n = 0;
-    for (const c of LEVEL.props) {
+    for (const c of level.props) {
       if (c.kind !== 'contenedor') continue;
       const [w, d] = [(c.w * CELL) / 2 + 0.2, (c.d * CELL) / 2 + 0.2];
       p.frame(c.x - w, c.z - d, c.x + w, c.z + d, 0.11, { color: YELLOW, alpha: 0.7 });
@@ -296,12 +296,12 @@ const paintDistrict: Record<SectorId, (p: Painter, s: Sector) => void> = {
 export class Decals {
   readonly mesh: Mesh<BufferGeometry, MeshLambertMaterial>;
 
-  constructor(noise: Texture, anisotropy: number, runs: readonly Run[], mouths: readonly Mouth[]) {
-    const atlas = drawAtlas();
+  constructor(level: Level, noise: Texture, anisotropy: number, runs: readonly Run[], mouths: readonly Mouth[]) {
+    const atlas = drawAtlas(level);
     const p = new Painter(atlas);
-    for (const s of LEVEL.sectors) paintDistrict[s.id](p, s);
+    for (const s of level.sectors) paintDistrict[s.id](p, s, level);
 
-    for (const o of LEVEL.props) {
+    for (const o of level.props) {
       // Zona de seguridad alrededor de las máquinas.
       if (o.kind !== 'generador' && o.kind !== 'crisol') continue;
       const h = (o.w * CELL) / 2 + 0.26;
@@ -315,22 +315,22 @@ export class Decals {
     // Franjas a lo largo de los canales, y una línea fina en el borde del abismo.
     const inward: Record<Run['side'], readonly [number, number]> = { n: [0, 1], s: [0, -1], e: [-1, 0], w: [1, 0] };
     for (const r of runs) {
-      const { id } = LEVEL.sectors[r.sector]!;
+      const { id, liquid } = level.sectors[r.sector]!;
       const [ix, iz] = inward[r.side];
       const h = r.length / 2;
       const along = (off: number): [number, number, number, number] => ix === 0
         ? [r.x - h, r.z + iz * off, r.x + h, r.z + iz * off]
         : [r.x + ix * off, r.z - h, r.x + ix * off, r.z + h];
       if (r.over === Tile.Liquid) {
-        if (id === 'jardin') p.dashes(...along(0.36), 0.08, r.length, 1, { color: 0x7dffc4, alpha: 0.75, glow: 0.6 });
+        if (liquid === 'water') p.dashes(...along(0.36), 0.08, r.length, 1, { color: 0x7dffc4, alpha: 0.75, glow: 0.6 });
         else p.stripes(...along(0.34), 0.38, { color: YELLOW, alpha: 0.72 });
       } else if (r.over === Tile.None) p.dashes(...along(0.42), 0.09, r.length, 1, { color: EDGE[id], alpha: 0.4, glow: 0.25 });
     }
 
     // En cada puente, a dónde lleva.
     for (const m of mouths) {
-      const b = LEVEL.bridges[m.bridge]!;
-      const to = LEVEL.sectors[b.a === m.sector ? b.b : b.a]!;
+      const b = level.bridges[m.bridge]!;
+      const to = level.sectors[b.a === m.sector ? b.b : b.a]!;
       const [sx, sz] = [Math.sin(m.heading), Math.cos(m.heading)];
       const color = EDGE[to.id];
       p.put('galones', m.x - sx * 1.5, m.z - sz * 1.5, 1.7, 1.7, { turn: m.heading, color, alpha: 0.85, glow: 0.6 });

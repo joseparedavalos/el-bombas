@@ -5,6 +5,7 @@ import { POWERS } from '../entities/PowerUp';
 import type { PowerKind } from '../entities/PowerUp';
 import { ROBOTS, isBossKind } from '../game/config';
 import type { RobotKind } from '../game/config';
+import { firstWave } from '../game/level';
 import type { World } from '../game/World';
 import { Beam, Mark, fxTime } from './batches';
 import type { RGB } from './batches';
@@ -17,8 +18,6 @@ import type { Stage } from './Stage';
 
 const WHITE: RGB = [1, 1, 1];
 const TIMEOUT = 8000;
-/** Suficientes oleadas superadas para que todos los puentes estén tendidos. */
-const ALL_OPEN = 12;
 
 /**
  * Dibuja una vez, tras la pantalla de carga, un ejemplar de todo lo que puede
@@ -49,7 +48,8 @@ export const warmUp = async (stage: Stage, world: World, scenery: Scenery, effec
   });
   stage.scene.add(show);
 
-  world.reset(true, ALL_OPEN);
+  // En su última oleada, un nivel ya tiene tendidos todos los puentes.
+  world.reset(true, firstWave(scenery.level) + scenery.level.route.length - 2);
   scenery.update(0);
   for (const kind of Object.keys(POWERS) as PowerKind[]) world.powers.spawn(kind, 0, 0);
   stage.rig.mode = 'follow';

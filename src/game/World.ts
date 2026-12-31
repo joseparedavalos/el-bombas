@@ -15,6 +15,7 @@ import { SectorSystem } from '../systems/SectorSystem';
 import { WaveSystem } from '../systems/WaveSystem';
 import { Emitter } from './events';
 import type { GameBus } from './events';
+import { turnOf } from './level';
 import { MapGrid } from './MapGrid';
 import type { Intent } from './types';
 
@@ -58,7 +59,7 @@ export class World {
     this.hazards.reset();
     this.mines.reset();
     this.powers.reset();
-    this.grid.reset();
+    this.grid.load(turnOf(fromWave + 1).level);
     this.sectors.reset(fromWave);
     // Se empieza en el distrito de la oleada que toca, un poco por debajo del centro.
     const { x, z } = this.sectors.target;

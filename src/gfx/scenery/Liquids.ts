@@ -1,34 +1,34 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, ShaderMaterial, UniformsLib, UniformsUtils } from 'three';
 import type { Texture } from 'three';
 import { CELL } from '../../game/config';
-import { LEVEL, Tile } from '../../game/level';
+import { COLS, HALF_D, HALF_W, ROWS, Tile, tileAt } from '../../game/level';
+import type { Level } from '../../game/level';
 import { fxTime } from '../batches';
-import { tileAt } from './edges';
 
 /** Altura de la superficie: por debajo del bordillo. */
-const LEVEL_Y = -0.42;
+const SURFACE = -0.42;
 const OVERLAP = 0.2;
 
 /** Lava de la fundición y agua del jardín, en una sola malla. */
 export class Liquids {
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
 
-  constructor(noise: Texture) {
-    const { cols, rows, halfW, halfD, tile, sectorOf, sectors } = LEVEL;
+  constructor(level: Level, noise: Texture) {
+    const { tile, sectorOf, sectors } = level;
     const position: number[] = [];
     const kind: number[] = [];
     const index: number[] = [];
-    const liquid = (c: number, r: number): boolean => tileAt(c, r) === Tile.Liquid;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        if (tile[r * cols + c] !== Tile.Liquid) continue;
-        const water = sectors[sectorOf[r * cols + c]!]!.id === 'jardin' ? 1 : 0;
+    const liquid = (c: number, r: number): boolean => tileAt(level, c, r) === Tile.Liquid;
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        if (tile[r * COLS + c] !== Tile.Liquid) continue;
+        const water = sectors[sectorOf[r * COLS + c]!]!.liquid === 'water' ? 1 : 0;
         const base = position.length / 3;
         for (const [dc, dr] of [[0, 0], [0, 1], [1, 1], [1, 0]] as const) {
           // En la orilla se mete un poco bajo el bordillo.
           const ox = liquid(c + (dc ? 1 : -1), r) ? 0 : dc ? OVERLAP : -OVERLAP;
           const oz = liquid(c, r + (dr ? 1 : -1)) ? 0 : dr ? OVERLAP : -OVERLAP;
-          position.push((c + dc) * CELL - halfW + ox, LEVEL_Y, (r + dr) * CELL - halfD + oz);
+          position.push((c + dc) * CELL - HALF_W + ox, SURFACE, (r + dr) * CELL - HALF_D + oz);
           let around = 0;
           for (const [a, b] of [[-1, -1], [0, -1], [-1, 0], [0, 0]] as const) if (liquid(c + dc + a, r + dr + b)) around++;
           kind.push(water, around === 4 ? 0 : 1);

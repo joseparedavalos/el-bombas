@@ -1,5 +1,5 @@
 import { CELL } from '../../game/config';
-import type { Prop, PropKind } from '../../game/level';
+import type { Level, Prop, PropKind } from '../../game/level';
 import type { Kit } from '../Kit';
 import { towerOf } from './props';
 
@@ -15,14 +15,14 @@ const drum = (k: Kit, r: number, h: number, x: number, y: number, z: number): vo
   k.cyl(r, r, h, 12, { color: 0, at: [x, y, z], bevel: 0 });
 };
 
-export const PROP_SHADES: Record<PropKind, (k: Kit, p: Prop) => void> = {
+export const PROP_SHADES: Record<PropKind, (k: Kit, p: Prop, level: Level) => void> = {
   generador: (k) => {
     box(k, 2.8, 0.36, 2.8, 0, 0.19, 0);
     box(k, 2.4, 1.12, 2.4, 0, 0.6, 0);
     drum(k, 0.86, 1.3, 0, 0.66, 0);
   },
-  edificio: (k, p) => {
-    const { h, d, z } = towerOf(p);
+  edificio: (k, p, level) => {
+    const { h, d, z } = towerOf(p, level);
     box(k, p.w * CELL - 0.12, h - 0.1, d - 0.12, 0, h / 2 - 0.05, z);
   },
   expendedora: (k) => box(k, 1.02, 1.62, 0.7, 0, 0.84, 0),

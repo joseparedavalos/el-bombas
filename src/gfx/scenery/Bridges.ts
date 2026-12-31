@@ -1,12 +1,12 @@
 import { Color, Group, InstancedMesh, Matrix4, Quaternion, Sphere, Vector3 } from 'three';
 import type { Material } from 'three';
 import { CELL } from '../../game/config';
-import { LEVEL, Tile } from '../../game/level';
+import { COLS, HALF_D, HALF_W, Tile, tileAt } from '../../game/level';
+import type { Level } from '../../game/level';
 import { clamp01, easeOutCubic } from '../../game/math';
 import { TILE_FLIGHT } from '../../systems/SectorSystem';
 import type { Span } from '../../systems/SectorSystem';
 import { Kit } from '../Kit';
-import { tileAt } from './edges';
 
 const GLOW = 0x45e6ff;
 /** De cuánto abajo suben las losas. */
@@ -66,26 +66,25 @@ export class Bridges {
   private readonly axis = new Vector3();
   private readonly c = new Color();
 
-  constructor(spans: readonly Span[], mat: Material) {
+  constructor(level: Level, spans: readonly Span[], mat: Material) {
     const slabGeometry = slab().build();
     const railGeometry = rail().build();
-    const { cols, halfW, halfD } = LEVEL;
     this.views = spans.map((span) => {
       const tiles: Piece[] = [];
       const sides: Piece[] = [];
       const box = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
       span.bridge.cells.forEach((i, cell) => {
-        const c = i % cols;
-        const r = Math.floor(i / cols);
-        const x = (c + 0.5) * CELL - halfW;
-        const z = (r + 0.5) * CELL - halfD;
+        const c = i % COLS;
+        const r = Math.floor(i / COLS);
+        const x = (c + 0.5) * CELL - HALF_W;
+        const z = (r + 0.5) * CELL - HALF_D;
         tiles.push({ cell, x, z, turn: 0 });
         box.x0 = Math.min(box.x0, x);
         box.x1 = Math.max(box.x1, x);
         box.z0 = Math.min(box.z0, z);
         box.z1 = Math.max(box.z1, z);
         for (const [dc, dr, turn] of [[0, 1, 0], [1, 0, Math.PI / 2], [0, -1, Math.PI], [-1, 0, -Math.PI / 2]] as const) {
-          if (tileAt(c + dc, r + dr) === Tile.None) sides.push({ cell, x: x + dc * (CELL / 2 - 0.06), z: z + dr * (CELL / 2 - 0.06), turn });
+          if (tileAt(level, c + dc, r + dr) === Tile.None) sides.push({ cell, x: x + dc * (CELL / 2 - 0.06), z: z + dr * (CELL / 2 - 0.06), turn });
         }
       });
       const slabs = new InstancedMesh(slabGeometry, mat, tiles.length);

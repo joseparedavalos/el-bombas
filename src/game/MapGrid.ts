@@ -1,5 +1,6 @@
 import { CELL } from './config';
-import { LEVEL, NO_SECTOR, Solid, Tile } from './level';
+import { COLS, HALF_D, HALF_W, LEVELS, NO_SECTOR, ROWS, Solid, Tile } from './level';
+import type { Level } from './level';
 import { clamp } from './math';
 
 export interface Vec2 {
@@ -28,14 +29,18 @@ const HALF: Record<Solid, number> = { 0: 0, 1: CELL / 2, 2: 0.68, 3: 0.5, 4: CEL
 
 /** Ocupación del mapa por celdas de 1,5 m: colisiones, visión y navegación. */
 export class MapGrid {
-  readonly cols = LEVEL.cols;
-  readonly rows = LEVEL.rows;
-  readonly cells = LEVEL.ground.slice();
+  readonly cols = COLS;
+  readonly rows = ROWS;
+  /** El nivel en juego, con su mapa. */
+  level = LEVELS[0]!;
+  readonly cells = this.level.ground.slice();
   /** Cambia cada vez que se modifica una celda (invalida rutas). */
   version = 0;
 
-  reset(): void {
-    this.cells.set(LEVEL.ground);
+  /** Deja el mapa de un nivel como recién hecho: sin cajas ni puentes. */
+  load(level: Level): void {
+    this.level = level;
+    this.cells.set(level.ground);
     this.version++;
   }
 
@@ -44,11 +49,11 @@ export class MapGrid {
   }
 
   col(x: number): number {
-    return clamp(Math.floor((x + LEVEL.halfW) / CELL), 0, this.cols - 1);
+    return clamp(Math.floor((x + HALF_W) / CELL), 0, this.cols - 1);
   }
 
   row(z: number): number {
-    return clamp(Math.floor((z + LEVEL.halfD) / CELL), 0, this.rows - 1);
+    return clamp(Math.floor((z + HALF_D) / CELL), 0, this.rows - 1);
   }
 
   cell(x: number, z: number): number {
@@ -56,11 +61,11 @@ export class MapGrid {
   }
 
   centerX(col: number): number {
-    return (col + 0.5) * CELL - LEVEL.halfW;
+    return (col + 0.5) * CELL - HALF_W;
   }
 
   centerZ(row: number): number {
-    return (row + 0.5) * CELL - LEVEL.halfD;
+    return (row + 0.5) * CELL - HALF_D;
   }
 
   /** Centro de una celda a partir de su índice. */
@@ -81,12 +86,12 @@ export class MapGrid {
 
   /** Sector al que pertenece un punto, o NO_SECTOR en puentes y en el abismo. */
   sector(x: number, z: number): number {
-    return Math.abs(x) < LEVEL.halfW && Math.abs(z) < LEVEL.halfD ? LEVEL.sectorOf[this.cell(x, z)]! : NO_SECTOR;
+    return Math.abs(x) < HALF_W && Math.abs(z) < HALF_D ? this.level.sectorOf[this.cell(x, z)]! : NO_SECTOR;
   }
 
   /** De qué es el mapa en un punto, haya lo que haya encima. */
   tile(x: number, z: number): Tile {
-    return Math.abs(x) < LEVEL.halfW && Math.abs(z) < LEVEL.halfD ? LEVEL.tile[this.cell(x, z)] as Tile : Tile.None;
+    return Math.abs(x) < HALF_W && Math.abs(z) < HALF_D ? this.level.tile[this.cell(x, z)] as Tile : Tile.None;
   }
 
   /** ¿No hay suelo aquí? */
@@ -107,7 +112,7 @@ export class MapGrid {
   /** Altura del sólido que hay en un punto: hasta ahí llegan las bombas que se posan encima. */
   topAt(x: number, z: number): number {
     const s = this.solidAt(x, z);
-    return s === Solid.Block ? LEVEL.top[this.cell(x, z)]! : TOP[s];
+    return s === Solid.Block ? this.level.top[this.cell(x, z)]! : TOP[s];
   }
 
   /**
