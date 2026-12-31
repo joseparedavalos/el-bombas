@@ -14,7 +14,6 @@ export const damp = (a: number, b: number, lambda: number, dt: number): number =
   lerp(a, b, 1 - Math.exp(-lambda * dt));
 
 export const easeOutCubic = (t: number): number => 1 - Math.pow(1 - clamp01(t), 3);
-export const easeInCubic = (t: number): number => Math.pow(clamp01(t), 3);
 export const easeOutBack = (t: number): number => {
   const x = clamp01(t) - 1;
   return 1 + 2.7 * x * x * x + 1.7 * x * x;
@@ -41,7 +40,6 @@ export const turnToward = (from: number, to: number, maxStep: number): number =>
   from + clamp(angleDelta(from, to), -maxStep, maxStep);
 
 export const rand = (lo: number, hi: number): number => lo + Math.random() * (hi - lo);
-export const randInt = (lo: number, hi: number): number => Math.floor(rand(lo, hi + 1));
 export const chance = (p: number): boolean => Math.random() < p;
 export const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)] as T;
 

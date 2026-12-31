@@ -1,8 +1,9 @@
 # 💣 El Bombas
 
 Arcade 3D de acción táctica para el navegador: planta bombas adhesivas, apílalas sobre los robots y detónalas en
-cadena en el momento justo, de distrito en distrito, sobre una ciudad cibernética. Funciona en móvil (vertical y
-horizontal) y en PC. Hecho con Vite, TypeScript y Three.js, sin un solo archivo de imagen, modelo o sonido externo.
+cadena en el momento justo, primero sobre una ciudad cibernética y después en una estación en órbita. Funciona en móvil
+(vertical y horizontal) y en PC. Hecho con Vite, TypeScript y Three.js, sin un solo archivo de imagen, modelo o sonido
+externo.
 
 ## Jugar en local
 
@@ -36,10 +37,17 @@ Abre la dirección `Local` en el PC. Para probarlo en el **móvil**, conéctalo 
 | Dash | **DASH** | `Espacio` o `Shift` |
 | Pausa / silencio | Botones de arriba | `P` / `M` |
 
-## La ciudad
+## Los niveles
 
-Seis distritos suspendidos sobre el abismo: Plaza Central, Avenida Neón, Helipuerto, Fundición, Muelles de Carga y Jardín
-Sintético. Al superar una oleada se tienden puentes hacia el siguiente; sigue las flechas del suelo o el minimapa.
+Al superar una oleada se tienden puentes hacia el siguiente distrito; sigue las flechas del suelo o el minimapa.
+
+1. **Ciudad** (9 oleadas): Plaza Central, Avenida Neón, Helipuerto, Fundición, Muelles de Carga y Jardín Sintético.
+   Cuando caiga la Nodriza, vuelve al Helipuerto y sube a la nave.
+2. **Estación orbital** (6 oleadas): Hangar 7, Línea de Montaje (con cintas que arrastran), Campo Solar (con lluvia de
+   meteoros), Criolab y el Núcleo del Reactor, donde espera el Leviatán.
+
+En el menú puedes elegir en cuál empezar; si entras directamente en la estación, llevas unas cuantas mejoras puestas. Al
+vencer al Leviatán la partida está ganada, y puedes seguir en una segunda vuelta más dura.
 
 ## Los robots
 
@@ -56,7 +64,26 @@ Sintético. Al superar una oleada se tienden puentes hacia el siguiente; sigue l
 | Centinela | Torreta con un rayo que barre | Cúbrete o atraviésalo con el dash |
 | Reparador | Cura a los demás | A por él primero |
 
-Cada tres oleadas llega un mini-jefe: Coloso, Hidra y Nodriza.
+Los que esperan en la estación:
+
+| Robot | Qué hace | Cómo tratarlo |
+|---|---|---|
+| Divisor | Embiste rodando y se parte en dos al caer | Remátalo en cadena o con sobrecarga |
+| Demoledor | Lanza cargas de demolición | Haz estallar sus cargas a su lado |
+| Taladro | Excava y sale bajo tus pies | Una explosión encima lo saca, aturdido |
+| Tesla | Van en pareja, con un arco eléctrico entre ambos | Las cajas cortan el arco; si cae uno, el otro se queda sin corriente |
+| Égida | Su cúpula para tus bombas y protege a los suyos | Entra en ella y lanza desde dentro |
+| Imán | Atrae las bombas que lanzas, y también a ti | Aprovecha: apila varias y detona |
+
+### Jefes
+
+| Oleada | Jefe | Cómo vencerlo |
+|---|---|---|
+| 1-3 | Coloso | Haz que embista contra un muro: queda aturdido |
+| 1-6 | Hidra | No te quedes quieto; pégale bombas cuando se pare a disparar |
+| 1-9 | Nodriza | Encadena sus enjambres y acércate a pegarle bombas |
+| 2-3 | Titán | Rompe su cúpula, o haz que se estampe |
+| 2-6 | **Leviatán** | Revienta sus vértebras y, cuando la cabeza quede al descubierto, a por ella |
 
 ## Consejos
 
@@ -65,7 +92,7 @@ Cada tres oleadas llega un mini-jefe: Coloso, Hidra y Nodriza.
 - Si un anillo alcanza otra bomba, estalla en cadena, y cada eslabón pega más fuerte.
 - El escudo del Blindado aguanta de frente: pégale la bomba, atácalo por detrás o usa una cadena.
 - Un Kamikaze destruido cerca de otros robots es una bomba gratis.
-- El dash atraviesa explosiones, incluidas las tuyas, y salta los canales de lava y agua.
+- El dash atraviesa explosiones, incluidas las tuyas, y salta los canales de lava, agua y plasma.
 - Una explosión cerca del borde tira al vacío a casi cualquier robot, por mucha vida que le quede.
 
 ## En el móvil

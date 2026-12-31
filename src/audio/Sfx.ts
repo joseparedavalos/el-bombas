@@ -220,9 +220,9 @@ export class Sfx {
     on('robot:alert', ({ robot, kind }) => this.alert(robot, kind));
 
     on('bomb:lure', ({ bomb }) => {
-      const v = this.at(bomb.x, bomb.z, 0.4, 0.3);
-      a.tone(v, { f: 420, to: 1500, dur: 0.16, gain: 0.4 });
-      a.tone(v, { type: 'square', f: 210, to: 750, dur: 0.16, gain: 0.1 });
+      const v = this.at(bomb.x, bomb.z, 0.6, 0.3);
+      a.tone(v, { f: 420, to: 1500, dur: 0.18, gain: 0.55 });
+      a.tone(v, { type: 'square', f: 210, to: 750, dur: 0.18, gain: 0.16 });
     });
     on('dome:stop', ({ x, z }) => {
       const v = this.at(x, z, 0.65, 0.5);
@@ -308,6 +308,17 @@ export class Sfx {
         a.tone(v, { type: 'triangle', f: note(s + 12), at: i * 0.075, dur: 0.42, gain: 0.32 });
         a.tone(v, { type: 'square', f: note(s + 24), at: i * 0.075, dur: 0.1, gain: 0.07 });
       });
+    });
+    // Nivel superado: detrás del arpegio de la oleada, una fanfarria que sube de tono en tono.
+    on('level:clear', () => {
+      const v = a.voice(0.6, 0, 0.6);
+      const w = a.drive(v, 1.6);
+      ([[0, 0.55, 0.2], [0, 0.78, 0.1], [0, 0.9, 0.1], [5, 1.02, 0.3], [7, 1.34, 0.3], [12, 1.66, 1.1]] as const).forEach(([s, at, dur]) => {
+        for (const o of [0, 7, 12]) a.tone(w, { type: 'sawtooth', f: note(s + o, 220), at, dur, gain: 0.13, attack: 0.012 });
+        a.tone(v, { type: 'triangle', f: note(s + 24, 220), at, dur, gain: 0.26 });
+      });
+      a.tone(v, { f: 140, to: 40, at: 1.66, dur: 0.7, gain: 0.9 });
+      a.noise(v, { filter: 'highpass', f: 5200, at: 1.66, dur: 1.2, gain: 0.3 });
     });
     on('boss:spawn', ({ robot }) => {
       const v = this.at(robot.x, robot.z, 1, 0.6);
@@ -450,7 +461,12 @@ export class Sfx {
         break;
       }
       case 'burst':
-        if (a.every('burst', 0.09)) a.tone(v(0.42), { type: 'sawtooth', f: 1300, to: 260, dur: 0.11, gain: 0.35 });
+        if (r.part) {
+          // El aguijón escupe todo el abanico de golpe.
+          const o = v(0.8, 0.3);
+          a.noise(o, { filter: 'bandpass', f: 2600, to: 700, q: 1.4, dur: 0.22, gain: 0.9 });
+          a.tone(o, { type: 'sawtooth', f: 1500, to: 180, dur: 0.24, gain: 0.32 });
+        } else if (a.every('burst', 0.09)) a.tone(v(0.42), { type: 'sawtooth', f: 1300, to: 260, dur: 0.11, gain: 0.35 });
         break;
       case 'crouch': {
         const w = a.drive(v(0.6, 0.15), 2.4);
@@ -574,7 +590,7 @@ export class Sfx {
         const o = v(0.8, 0.35);
         const w = a.drive(o, 2);
         a.tone(w, { type: 'sawtooth', f: 52, to: 116, glide: 1.7, dur: 1.9, gain: 0.34, attack: 0.12 });
-        a.tone(w, { type: 'sawtooth', f: 53.500, to: 121, glide: 1.7, dur: 1.9, gain: 0.3, attack: 0.12 });
+        a.tone(w, { type: 'sawtooth', f: 53.5, to: 121, glide: 1.7, dur: 1.9, gain: 0.3, attack: 0.12 });
         a.noise(o, { filter: 'bandpass', f: 260, to: 1500, q: 2.4, dur: 1.9, gain: 0.4, attack: 0.5 });
         break;
       }
