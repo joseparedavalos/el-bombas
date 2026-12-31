@@ -14,13 +14,13 @@ export class ScoreSystem {
 
   constructor(private readonly world: World) {
     const bus = world.bus;
-    bus.on('robot:kill', ({ robot, chainDepth, x, z }) => {
+    bus.on('robot:kill', ({ robot, chainDepth, x, z, fell }) => {
       // Un kamikaze que se inmola por su cuenta no da puntos.
-      if (robot.hp > 0) return;
+      if (robot.hp > 0 && !fell) return;
       this.kills++;
       this.bump(robot.boss ? COMBO.perLevel : 1);
       const base = ROBOTS[robot.kind].score * (robot.elite ? ELITE.score : 1);
-      this.add(base * (1 + 0.25 * chainDepth), x, z, 'robot');
+      this.add(base * (1 + 0.25 * chainDepth) * (fell ? 1.5 : 1), x, z, fell ? 'fall' : 'robot');
     });
     bus.on('crate:break', ({ x, z, barrel }) => this.add(barrel ? 25 : 10, x, z, 'crate'));
     bus.on('chain:step', ({ count }) => {

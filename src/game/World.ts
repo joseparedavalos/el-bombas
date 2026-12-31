@@ -5,15 +5,17 @@ import { AimSystem } from '../systems/AimSystem';
 import { BombSystem } from '../systems/BombSystem';
 import { CrateSystem } from '../systems/CrateSystem';
 import { HazardSystem } from '../systems/HazardSystem';
+import { MineSystem } from '../systems/MineSystem';
 import { NavField } from '../systems/NavField';
 import { PowerUpSystem } from '../systems/PowerUpSystem';
 import { ProjectileSystem } from '../systems/ProjectileSystem';
 import { RobotSystem } from '../systems/RobotSystem';
 import { ScoreSystem } from '../systems/ScoreSystem';
+import { SectorSystem } from '../systems/SectorSystem';
 import { WaveSystem } from '../systems/WaveSystem';
-import { ArenaGrid } from './ArenaGrid';
 import { Emitter } from './events';
 import type { GameBus } from './events';
+import { MapGrid } from './MapGrid';
 import type { Intent } from './types';
 
 /**
@@ -23,14 +25,17 @@ import type { Intent } from './types';
 export class World {
   readonly bus: GameBus = new Emitter();
   readonly scene = new Group();
-  readonly grid = new ArenaGrid();
+  readonly grid = new MapGrid();
+  /** Rutas hacia el jugador. */
   readonly nav = new NavField(this.grid);
+  readonly sectors = new SectorSystem(this);
   readonly player = new Player(this);
   readonly aim = new AimSystem(this);
   readonly robots = new RobotSystem(this);
   readonly bombs = new BombSystem(this);
   readonly shots = new ProjectileSystem(this);
   readonly hazards = new HazardSystem(this);
+  readonly mines = new MineSystem(this);
   readonly powers = new PowerUpSystem(this);
   readonly crates = new CrateSystem(this);
   readonly waves = new WaveSystem(this);
@@ -51,8 +56,14 @@ export class World {
     this.bombs.reset();
     this.shots.reset();
     this.hazards.reset();
-    this.player.reset();
+    this.mines.reset();
     this.powers.reset();
+    this.grid.reset();
+    this.sectors.reset(fromWave);
+    // Se empieza en el distrito de la oleada que toca, un poco por debajo del centro.
+    const { x, z } = this.sectors.target;
+    const at = this.grid.ground({ x, z: z + 2.2 }, 0.45);
+    this.player.reset(at.x, at.z);
     this.crates.reset();
     this.score.reset();
     this.aim.reset();
@@ -73,8 +84,10 @@ export class World {
     this.bombs.update(dt);
     this.shots.update(dt);
     this.hazards.update(dt);
+    this.mines.update(dt);
     this.crates.update(dt);
     this.powers.update(dt);
+    this.sectors.update(dt);
     this.waves.update(dt);
     this.score.update(dt);
   }
@@ -86,7 +99,9 @@ export class World {
   }
 
   draw(d: DrawList): void {
+    this.sectors.draw(d);
     this.crates.draw(d);
+    this.mines.draw(d);
     this.powers.draw(d);
     this.hazards.draw(d);
     this.robots.draw(d);

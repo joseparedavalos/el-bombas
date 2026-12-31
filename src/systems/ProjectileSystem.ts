@@ -1,5 +1,4 @@
-import { SOLID_HEIGHT, Solid } from '../game/ArenaGrid';
-import { ARENA, PLAYER } from '../game/config';
+import { PLAYER } from '../game/config';
 import { distToSegment } from '../game/math';
 import type { World } from '../game/World';
 import { Beam } from '../gfx/batches';
@@ -19,6 +18,8 @@ interface Shot {
 }
 
 const WHITE: RGB = [1, 1, 1];
+/** Sobre el vacío nada los para: se apagan solos. */
+const LIFE = 3.4;
 
 /** Proyectiles enemigos. Los paran los obstáculos y los borra cualquier explosión del jugador. */
 export class ProjectileSystem {
@@ -70,16 +71,16 @@ export class ProjectileSystem {
         this.remove(i);
         continue;
       }
-      const solid = grid.solidAt(s.x, s.z);
-      const wall = Math.abs(s.x) > ARENA.halfW || Math.abs(s.z) > ARENA.halfD;
-      if (wall || (solid !== Solid.Empty && s.y < SOLID_HEIGHT[solid] + 0.15)) {
+      const top = grid.topAt(s.x, s.z);
+      if (top > 0 && s.y < top + 0.15) {
         bus.emit('projectile:block', { x: ax, y: s.y, z: az, color: s.color });
         this.remove(i);
-      }
+      } else if (s.age > LIFE) this.remove(i);
     }
   }
 
   draw(d: DrawList): void {
+    const { grid } = this.world;
     for (const s of this.list) {
       const v = Math.hypot(s.vx, s.vz) || 1;
       const tail = Math.min(s.age * v, 0.3 + v * 0.075);
@@ -88,7 +89,7 @@ export class ProjectileSystem {
       d.beams.line(Beam.Bolt, tx, s.y, tz, s.x, s.y, s.z, s.radius * 1.1, s.color, 1.2);
       d.glows.add(s.x, s.y, s.z, s.radius * 2.9, s.color, 1.5);
       d.glows.add(s.x, s.y, s.z, s.radius * 1.15, WHITE, 1.5);
-      d.stains.shadow(s.x, s.z, s.radius * 1.3, 0.35);
+      if (!grid.hollow(s.x, s.z)) d.stains.shadow(s.x, s.z, s.radius * 1.3, 0.35);
     }
   }
 }

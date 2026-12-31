@@ -1,6 +1,7 @@
 import type { Robot } from '../entities/robots/Robot';
-import { Solid } from '../game/ArenaGrid';
-import { ARENA } from '../game/config';
+import { Solid } from '../game/level';
+import { Mask } from '../game/MapGrid';
+import type { Vec2 } from '../game/MapGrid';
 import { distToSegment, rand, TAU } from '../game/math';
 import { idleIntent } from '../game/types';
 import type { Intent } from '../game/types';
@@ -9,7 +10,8 @@ import type { World } from '../game/World';
 const DIRS = 16;
 /** Distancia que intenta mantener con cada tipo de robot. */
 const SAFE: Record<Robot['kind'], number> = {
-  drone: 2.8, kamikaze: 4.6, sniper: 3.6, tank: 4.4, colossus: 5.6, hydra: 5.2, mothership: 4.4,
+  drone: 2.8, kamikaze: 4.6, sniper: 3.6, tank: 4.4, hound: 4, spider: 3.4, cyborg: 3.8, medic: 1.6, ghost: 4,
+  turret: 3, colossus: 5.6, hydra: 5.2, mothership: 4.4,
 };
 
 /**
@@ -24,6 +26,8 @@ export class Autopilot {
   private moveX = 0;
   private moveZ = 0;
   private wander = rand(0, TAU);
+  /** Siguiente paso hacia el distrito objetivo. */
+  private way: Vec2 | null = null;
   private urge = 0;
 
   /** `lag` = segundos de reacción: 0 es un robot; 0,3 se parece a una persona. */
@@ -38,6 +42,7 @@ export class Autopilot {
     this.sinceThrow += dt;
     if (this.thinkIn <= 0) {
       this.thinkIn = 0.07 + this.lag * rand(0.6, 1.4);
+      this.way = world.sectors.arrived ? null : world.sectors.toward(p.x, p.z);
       const here = this.danger(world, p.x, p.z);
       const reach = here > 9 && p.dashCooldown === 0 ? 3.6 : 1.5;
       let best = Infinity;
@@ -70,9 +75,14 @@ export class Autopilot {
 
   private danger(world: World, x: number, z: number): number {
     let c = 0;
-    const wall = Math.max(Math.abs(x) - ARENA.halfW, Math.abs(z) - ARENA.halfD) + 1.3;
-    if (wall > 0) c += 3 + wall * 7;
-    if (world.grid.solidAt(x, z) !== Solid.Empty) c += 9;
+    const { grid } = world;
+    if (grid.hollow(x, z)) c += 14;
+    else if (grid.solidAt(x, z) !== Solid.Empty) c += 9;
+    // Pegado a un borde o a un muro no hay por dónde escapar.
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * TAU;
+      if (grid.raycast(x, z, x + Math.sin(a) * 1.3, z + Math.cos(a) * 1.3, Mask.Walk) < 1) c += 1.3;
+    }
     for (const r of world.robots.list) {
       const gap = SAFE[r.kind] - (Math.hypot(r.x - x, r.z - z) - r.radius);
       if (gap > 0) c += gap * 2.4;
@@ -82,6 +92,7 @@ export class Autopilot {
       if (armed < b.blastRadius + 0.35) c += b.fuse < 1.4 ? 14 : 5;
     }
     if (world.hazards.threatens(x, z, 0.55)) c += 12;
+    for (const m of world.mines.list) if (Math.hypot(m.x - x, m.z - z) < 2.3) c += m.fuse >= 0 ? 13 : 6;
     for (const s of world.shots.list) {
       if (distToSegment(x, z, s.x, s.z, s.x + s.vx * 0.55, s.z + s.vz * 0.55) < 0.85) c += 7;
     }
@@ -91,7 +102,8 @@ export class Autopilot {
   private goal(world: World, x: number, z: number): number {
     let near = Infinity;
     for (const r of world.robots.list) near = Math.min(near, Math.hypot(r.x - x, r.z - z) - r.radius);
-    let c = near === Infinity ? Math.hypot(x, z) * 0.12 : Math.abs(near - 5.4) * 0.42;
+    // Sin robots cerca, sigue la guía hacia el distrito que toca.
+    let c = near > 14 && this.way ? Math.hypot(this.way.x - x, this.way.z - z) * 1.6 : near < 60 ? Math.abs(near - 5.4) * 0.42 : 0;
     for (const u of world.powers.list) c -= 1.6 / (0.6 + Math.hypot(u.x - x, u.z - z) * 0.35);
     return c;
   }
@@ -122,15 +134,17 @@ export class Autopilot {
     } else if (robots.list.length === 0 && bombs.count === 0) {
       // Sin enemigos a la vista: a por la caja más cercana.
       let best = 7.5;
-      for (let i = 0; i < grid.cells.length; i++) {
-        const s = grid.cells[i];
-        if (s !== Solid.Crate && s !== Solid.Barrel) continue;
-        const x = grid.centerX(i % grid.cols);
-        const z = grid.centerZ(Math.floor(i / grid.cols));
-        const d = Math.hypot(x - p.x, z - p.z);
-        if (d < best && d > 3.6) {
-          best = d;
-          out.aim = { mode: 'point', x, z };
+      for (let r = grid.row(p.z - best); r <= grid.row(p.z + best); r++) {
+        for (let c = grid.col(p.x - best); c <= grid.col(p.x + best); c++) {
+          const s = grid.get(c, r);
+          if (s !== Solid.Crate && s !== Solid.Barrel) continue;
+          const x = grid.centerX(c);
+          const z = grid.centerZ(r);
+          const d = Math.hypot(x - p.x, z - p.z);
+          if (d < best && d > 3.6) {
+            best = d;
+            out.aim = { mode: 'point', x, z };
+          }
         }
       }
       if (out.aim.mode === 'point') {

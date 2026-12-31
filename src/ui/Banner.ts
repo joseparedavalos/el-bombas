@@ -1,13 +1,14 @@
 import { h, setText } from './dom';
 import { replay } from './Hud';
 
-export type Tone = 'wave' | 'boss' | 'clear' | 'feat';
+export type Tone = 'wave' | 'boss' | 'clear' | 'feat' | 'place';
 
 interface Notice {
   title: string;
   subtitle: string;
   tone: Tone;
   seconds: number;
+  tint: string;
 }
 
 /** Rótulos grandes (oleadas, mini-jefes, hazañas). Uno cada vez, por orden. */
@@ -24,11 +25,11 @@ export class Banner {
     this.root = h('div', 'banner', this.title, this.subtitle);
   }
 
-  show(title: string, subtitle: string, tone: Tone, seconds: number): void {
+  show(title: string, subtitle: string, tone: Tone, seconds: number, tint = ''): void {
     // Las hazañas ceden el paso: no tapan un aviso importante.
     if (tone === 'feat' && (this.left > 0 || this.queue.length > 0)) return;
     if (this.queue.length > 1) this.queue.shift();
-    this.queue.push({ title, subtitle, tone, seconds });
+    this.queue.push({ title, subtitle, tone, seconds, tint });
   }
 
   clear(): void {
@@ -49,6 +50,7 @@ export class Banner {
     this.left = n.seconds;
     setText(this.title, n.title);
     setText(this.subtitle, n.subtitle);
+    this.root.style.setProperty('--tint', n.tint || 'currentColor');
     this.root.className = `banner is-${n.tone}`;
     replay(this.root, 'on');
     const { offsetTop, offsetHeight } = this.root;

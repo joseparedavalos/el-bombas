@@ -70,8 +70,9 @@ export class PowerUpSystem {
     mesh.visible = true;
     this.world.scene.add(mesh);
     const a = rand(0, Math.PI * 2);
-    this.list.push({ kind, x, z, age: 0, mesh, vx: Math.sin(a) * burst, vz: Math.cos(a) * burst });
-    this.world.bus.emit('power:spawn', { kind, x, z });
+    const at = this.world.grid.ground({ x, z }, 0.4);
+    this.list.push({ kind, x: at.x, z: at.z, age: 0, mesh, vx: Math.sin(a) * burst, vz: Math.cos(a) * burst });
+    this.world.bus.emit('power:spawn', { kind, x: at.x, z: at.z });
   }
 
   private recycle(p: PowerUp): void {

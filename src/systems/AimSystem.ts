@@ -1,6 +1,7 @@
 import type { Robot } from '../entities/robots/Robot';
-import type { Vec2 } from '../game/ArenaGrid';
-import { ARENA, BOMB, PLAYER } from '../game/config';
+import { BOMB, PLAYER } from '../game/config';
+import { Mask } from '../game/MapGrid';
+import type { Vec2 } from '../game/MapGrid';
 import { clamp, damp, dampAngle, headingOf, lerp } from '../game/math';
 import type { AimInput } from '../game/types';
 import type { World } from '../game/World';
@@ -87,8 +88,11 @@ export class AimSystem {
       this.idleHeading = headingOf(tx - p.x, tz - p.z);
     }
 
-    tx = clamp(tx, -ARENA.halfW + 0.35, ARENA.halfW - 0.35);
-    tz = clamp(tz, -ARENA.halfD + 0.35, ARENA.halfD - 0.35);
+    if (!this.lock) {
+      const k = this.reachable(tx, tz);
+      tx = p.x + (tx - p.x) * k;
+      tz = p.z + (tz - p.z) * k;
+    }
     this.point.x = exact ? tx : damp(this.point.x, tx, rate, dt);
     this.point.z = exact ? tz : damp(this.point.z, tz, rate, dt);
 
@@ -100,13 +104,25 @@ export class AimSystem {
     this.rangeAlpha = damp(this.rangeAlpha, this.manual ? 1 : 0, 10, dt);
   }
 
+  /**
+   * Fracción del camino hasta el punto pedido a la que se puede poner una
+   * bomba: ni detrás de un muro alto ni en el vacío.
+   */
+  private reachable(x: number, z: number): number {
+    const { grid, player: p } = this.world;
+    let k = grid.raycast(p.x, p.z, x, z, Mask.Leap, 2.4);
+    if (k < 1) k = Math.max(0, k - 0.25 / (Math.hypot(x - p.x, z - p.z) || 1));
+    while (k > 0.04 && grid.hollow(p.x + (x - p.x) * k, p.z + (z - p.z) * k)) k -= 0.03;
+    return Math.max(0, k);
+  }
+
   /** Robot más cercano al punto apuntado, si está a tiro. */
   private snap(x: number, z: number, margin: number): Robot | null {
     const p = this.world.player;
     let best: Robot | null = null;
     let bestD = Infinity;
     for (const r of this.world.robots.list) {
-      if (!r.active) continue;
+      if (!r.active || r.hidden) continue;
       if (Math.hypot(r.x - p.x, r.z - p.z) > PLAYER.range + r.radius) continue;
       const d = Math.hypot(r.x - x, r.z - z) - r.radius;
       if (d < margin && d < bestD) {
@@ -127,11 +143,12 @@ export class AimSystem {
     let best: Robot | null = null;
     let bestScore = Infinity;
     for (const r of this.world.robots.list) {
-      if (!r.active) continue;
+      if (!r.active || r.hidden) continue;
       const d = Math.hypot(r.x - p.x, r.z - p.z) - r.radius;
       if (d > PLAYER.range) continue;
       let score = d;
       if (r === this.lock) score -= 1.3;
+      if (this.world.grid.raycast(p.x, p.z, r.x, r.z, Mask.Leap, 2.4) < 1) score += 9;
       if (this.world.bombs.promisedDamage(r) >= r.hp) score += 7;
       if (score < bestScore) {
         bestScore = score;
@@ -146,6 +163,7 @@ export class AimSystem {
     if (!p.alive) return;
     const color = this.lock ? CYAN : RED;
     const { x, z } = this.point;
+    const y = this.world.grid.topAt(x, z) + 0.05;
     const l = p.laser;
     if (this.lock) {
       const r = this.lock;
@@ -154,9 +172,9 @@ export class AimSystem {
       d.markers.ring(Mark.Reticle, x, z, size, color, 1.15, 1, 1, 0.05);
       d.glows.add(r.x, r.midY, r.z, 0.5, color, 0.8);
     } else {
-      d.beams.line(Beam.Laser, l.x, l.y, l.z, x, 0.06, z, 0.085, color, 0.95);
-      d.markers.ring(Mark.Reticle, x, z, 0.52, color, 1.1, 1, 0, 0.05);
-      d.glows.add(x, 0.1, z, 0.42, color, 0.8);
+      d.beams.line(Beam.Laser, l.x, l.y, l.z, x, y, z, 0.085, color, 0.95);
+      d.markers.ring(Mark.Reticle, x, z, 0.52, color, 1.1, 1, 0, y);
+      d.glows.add(x, y + 0.05, z, 0.42, color, 0.8);
     }
     if (this.rangeAlpha > 0.02) {
       d.markers.ring(Mark.Range, p.x, p.z, PLAYER.range, RANGE, 0.34 * this.rangeAlpha);

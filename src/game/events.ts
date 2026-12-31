@@ -3,6 +3,12 @@ import type { PowerKind } from '../entities/PowerUp';
 import type { Robot } from '../entities/robots/Robot';
 import type { RGB } from '../gfx/batches';
 import type { Blast } from '../systems/BombSystem';
+import type { Bridge, Sector } from './level';
+
+/** Lo que un robot anuncia antes o durante sus ataques. */
+export type AlertKind =
+  | 'aim' | 'lock' | 'shoot' | 'arm' | 'tick' | 'windup' | 'slam' | 'charge' | 'stun' | 'mortar' | 'burst' | 'summon'
+  | 'crouch' | 'leap' | 'dodge' | 'lay' | 'heal' | 'cloak' | 'reveal' | 'slash' | 'beam';
 
 /**
  * La simulación solo emite hechos; efectos, audio, puntuación e interfaz
@@ -14,6 +20,8 @@ export interface GameEvents {
   'bomb:beep': { bomb: Bomb; urgency: number };
   'bomb:denied': object;
   'bomb:detonate': { count: number };
+  /** Se ha ido por el abismo. */
+  'bomb:lost': { bomb: Bomb };
   'blast': Blast;
   'chain:step': { count: number; x: number; z: number };
   'chain:end': { count: number; kills: number; x: number; z: number };
@@ -21,8 +29,11 @@ export interface GameEvents {
 
   'robot:spawn': { robot: Robot };
   'robot:hit': { robot: Robot; amount: number; blocked: boolean };
-  'robot:kill': { robot: Robot; chainDepth: number; x: number; z: number };
-  'robot:alert': { robot: Robot; kind: 'aim' | 'lock' | 'shoot' | 'arm' | 'tick' | 'windup' | 'slam' | 'charge' | 'stun' | 'mortar' | 'burst' | 'summon' };
+  /** `fell` = lo tiró una explosión al vacío, a la lava o al agua. */
+  'robot:kill': { robot: Robot; chainDepth: number; x: number; z: number; fell: boolean };
+  'robot:alert': { robot: Robot; kind: AlertKind };
+  'mine:arm': { x: number; z: number };
+  'mine:tick': { x: number; z: number };
 
   'crate:break': { x: number; z: number; barrel: boolean };
   'crate:land': { x: number; z: number };
@@ -39,11 +50,19 @@ export interface GameEvents {
   'player:death': { x: number; z: number };
   'aim:lock': { robot: Robot };
 
-  'wave:start': { wave: number; boss: string | null };
+  /** Un puente empieza a tenderse, coloca una losa y queda listo. */
+  'bridge:open': { bridge: Bridge; x: number; z: number };
+  'bridge:tile': { x: number; z: number; k: number };
+  'bridge:done': { bridge: Bridge };
+  /** Nuevo destino. `here` = el jugador ya está en él. */
+  'sector:goal': { sector: Sector; here: boolean };
+  'sector:enter': { sector: Sector; first: boolean };
+
+  'wave:start': { wave: number; boss: string | null; sector: Sector };
   'wave:clear': { wave: number; bonus: number };
   'boss:spawn': { robot: Robot; name: string };
   'boss:kill': { robot: Robot; name: string };
-  'score:add': { points: number; x: number; z: number; source: 'robot' | 'crate' | 'chain' | 'overload' | 'power' };
+  'score:add': { points: number; x: number; z: number; source: 'robot' | 'fall' | 'crate' | 'chain' | 'overload' | 'power' };
   'combo': { combo: number; multiplier: number };
 }
 

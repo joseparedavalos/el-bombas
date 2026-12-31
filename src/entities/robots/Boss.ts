@@ -1,8 +1,7 @@
 import { BOSS_NAMES } from '../../game/config';
+import type { BossKind } from '../../game/config';
 import type { World } from '../../game/World';
 import { Robot } from './Robot';
-
-export type BossKind = keyof typeof BOSS_NAMES;
 
 /** Mini-jefe: comparte cuerpo con cualquier robot y añade nombre, furia y refuerzos. */
 export abstract class Boss extends Robot {

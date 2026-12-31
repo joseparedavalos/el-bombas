@@ -269,10 +269,13 @@ export class Kit {
   // ------------------------------------------------------------------ salida
 
   /**
-   * @param ao Oscurece los vértices bajos ([yMin, yMax, intensidad]) para que
-   *           las piezas se asienten sobre el suelo sin coste en GPU.
+   * @param ao   Oscurece los vértices bajos ([yMin, yMax, intensidad]) para que
+   *             las piezas se asienten sobre el suelo sin coste en GPU.
+   * @param seen Desde dónde se va a ver: quita los triángulos que siempre
+   *             quedarán de espaldas a la cámara. `south` es para lo que no gira.
    */
-  build(ao?: readonly [number, number, number]): BufferGeometry {
+  build(ao?: readonly [number, number, number], seen?: 'above' | 'south'): BufferGeometry {
+    if (seen) this.dropHidden(seen);
     if (ao) {
       const [y0, y1, k] = ao;
       for (let i = 0; i < this.position.length / 3; i++) {
@@ -292,6 +295,46 @@ export class Kit {
   }
 
   // ----------------------------------------------------------------- interno
+
+  private dropHidden(seen: 'above' | 'south'): void {
+    // Direcciones hacia la cámara posibles: de rasante a casi cenital, y hasta 80° a cada lado si mira desde el sur.
+    const views: V3[] = [];
+    const side = seen === 'south' ? (80 * Math.PI) / 180 : Math.PI;
+    for (const e of [0.2, 0.6, 1, 1.4]) {
+      for (let i = -6; i <= 6; i++) {
+        const a = (i / 6) * side;
+        views.push([Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)]);
+      }
+    }
+    const { position: p, index } = this;
+    const kept: number[] = [];
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = [index[i]! * 3, index[i + 1]! * 3, index[i + 2]! * 3];
+      _e1.set(p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!);
+      _e2.set(p[c]! - p[a]!, p[c + 1]! - p[a + 1]!, p[c + 2]! - p[a + 2]!);
+      _e1.cross(_e2);
+      if (views.some(([x, y, z]) => _e1.x * x + _e1.y * y + _e1.z * z > 1e-9)) kept.push(index[i]!, index[i + 1]!, index[i + 2]!);
+    }
+    // Solo se suben a la GPU los vértices que siguen en uso.
+    const moved = new Map<number, number>();
+    const source = [this.position, this.normal, this.color, this.surf];
+    const packed: number[][] = [[], [], [], []];
+    this.index.length = 0;
+    for (const v of kept) {
+      let n = moved.get(v);
+      if (n === undefined) {
+        n = moved.size;
+        moved.set(v, n);
+        source.forEach((from, k) => packed[k]!.push(from[v * 3]!, from[v * 3 + 1]!, from[v * 3 + 2]!));
+      }
+      this.index.push(n);
+    }
+    source.forEach((to, k) => {
+      const from = packed[k]!;
+      to.length = from.length;
+      for (let i = 0; i < from.length; i++) to[i] = from[i]!;
+    });
+  }
 
   private begin(paint: Paint): void {
     const top = this.stack[this.stack.length - 1] as Matrix4;

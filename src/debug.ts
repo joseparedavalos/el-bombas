@@ -12,7 +12,7 @@ import { h } from './ui/dom';
 export const debug = (game: Game, params: URLSearchParams): void => {
   (window as unknown as { __EB: Game }).__EB = game;
   const box = h('pre');
-  box.style.cssText = 'position:fixed;left:8px;top:64px;z-index:40;margin:0;padding:6px 8px;font:11px/1.35 ui-monospace,monospace;color:#9ff;background:#000a;pointer-events:none';
+  box.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:40;margin:0;padding:6px 8px;font:11px/1.35 ui-monospace,monospace;color:#9ff;background:#000a;pointer-events:none';
   document.body.append(box);
 
   const frame = game.frame.bind(game);

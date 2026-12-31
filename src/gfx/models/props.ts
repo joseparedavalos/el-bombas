@@ -28,13 +28,25 @@ export const bombGeometry = (mega: boolean): BufferGeometry => {
   return k.build();
 };
 
+/** Mina de proximidad de la Araña: disco con púas y núcleo violeta. */
+export const mineGeometry = (): BufferGeometry => {
+  const k = new Kit();
+  k.lathe([[0.36, 0], [0.4, 0.06], [0.3, 0.17], [0.16, 0.23], [0, 0.23]], 12, { color: 0x4d4570, metal: 0.6, rough: 0.36, flat: true });
+  k.torus(0.28, 0.03, 22, 6, { color: 0xa468ff, glow: 2, at: [0, 0.16, 0] });
+  k.ball(0.11, { color: 0xc9a0ff, glow: 3.4, at: [0, 0.24, 0], seg: 12, rings: 7 });
+  k.radial(6, () => {
+    k.limb([0, 0.08, 0.32], [0, 0.02, 0.54], 0.07, { ...STEEL, bevel: 0.015, taper: 0.4 });
+  });
+  return k.build([0, 0.15, 0.35]);
+};
+
 /** Caja de suministros. Celda de 1,5 m, caja de 1,36 m. */
 export const crateGeometry = (): BufferGeometry => {
   const k = new Kit();
   const s = 1.3;
   const h = 1.16;
   k.box(s - 0.1, h - 0.08, s - 0.1, { color: 0x4f5d72, metal: 0.5, rough: 0.5, at: [0, h / 2, 0], bevel: 0.06 });
-  const frame = { color: 0x9aa7ba, metal: 0.6, rough: 0.4, bevel: 0.035 } as const;
+  const frame = { color: 0x9aa7ba, metal: 0.6, rough: 0.4, bevel: 0 } as const;
   for (const x of [-1, 1]) {
     for (const z of [-1, 1]) {
       k.box(0.17, h, 0.17, { ...frame, at: [(x * (s - 0.14)) / 2, h / 2, (z * (s - 0.14)) / 2] });
@@ -44,30 +56,34 @@ export const crateGeometry = (): BufferGeometry => {
   k.radial(4, () => {
     k.box(s - 0.2, 0.13, 0.12, { ...frame, at: [0, 0.08, s / 2 - 0.07] });
     k.box(s - 0.2, 0.13, 0.12, { ...frame, at: [0, h - 0.08, s / 2 - 0.07] });
-    k.box(0.62, 0.34, 0.05, { ...BLACK, at: [0, h / 2, s / 2 - 0.04], bevel: 0.02 });
-    k.box(0.44, 0.07, 0.03, { color: PAL.cyan, glow: 1.3, at: [0, h / 2, s / 2 - 0.01], bevel: 0.01 });
+    k.box(0.62, 0.34, 0.05, { ...BLACK, at: [0, h / 2, s / 2 - 0.04], bevel: 0 });
+    k.box(0.44, 0.07, 0.03, { color: PAL.cyan, glow: 1.3, at: [0, h / 2, s / 2 - 0.01], bevel: 0 });
   });
   // Tapa con aspa: legible desde la cámara cenital.
-  k.box(0.78, 0.05, 0.78, { color: 0x36414f, metal: 0.55, rough: 0.5, at: [0, h - 0.02, 0], bevel: 0.02 });
+  k.box(0.78, 0.05, 0.78, { color: 0x36414f, metal: 0.55, rough: 0.5, at: [0, h - 0.02, 0], bevel: 0 });
   for (const a of [Math.PI / 4, -Math.PI / 4]) k.box(1.12, 0.06, 0.12, { ...frame, at: [0, h, 0], rot: [0, a, 0] });
   k.cyl(0.17, 0.17, 0.08, 8, { color: PAL.orange, metal: 0.35, rough: 0.45, at: [0, h + 0.01, 0], flat: true });
-  return k.build([0, 0.5, 0.45]);
+  return k.build([0, 0.5, 0.45], 'above');
 };
+
+/** Lo que usan las cajas y los barriles para dar sombra: la misma silueta con una fracción de los triángulos. */
+export const crateShadow = (): BufferGeometry => new Kit().box(1.24, 1.12, 1.24, { color: 0, at: [0, 0.56, 0], bevel: 0 }).build();
+export const barrelShadow = (): BufferGeometry => new Kit().cyl(0.45, 0.45, 1.06, 10, { color: 0, at: [0, 0.53, 0], bevel: 0 }).build();
 
 /** Barril explosivo: rojo, con aviso, para que nadie lo confunda con una caja. */
 export const barrelGeometry = (): BufferGeometry => {
   const k = new Kit();
   const red = { color: 0xd42a1c, metal: 0.45, rough: 0.35 } as const;
-  k.cyl(0.46, 0.46, 1.06, 22, { ...red, at: [0, 0.55, 0], bevel: 0.05 });
-  for (const y of [0.08, 0.55, 1.02]) k.torus(0.465, 0.04, 26, 6, { ...STEEL, at: [0, y, 0] });
-  k.cyl(0.475, 0.475, 0.26, 22, { color: PAL.yellow, metal: 0.2, rough: 0.5, at: [0, 0.78, 0], open: true, bevel: 0.01 });
+  k.cyl(0.46, 0.46, 1.06, 18, { ...red, at: [0, 0.55, 0], bevel: 0.05 });
+  for (const y of [0.08, 0.55, 1.02]) k.torus(0.465, 0.04, 18, 5, { ...STEEL, at: [0, y, 0] });
+  k.cyl(0.475, 0.475, 0.26, 18, { color: PAL.yellow, metal: 0.2, rough: 0.5, at: [0, 0.78, 0], open: true, bevel: 0.01 });
   for (let i = 0; i < 12; i++) {
-    k.group({ rot: [0, (i / 12) * TAU, 0] }, () => k.box(0.1, 0.28, 0.02, { ...BLACK, at: [0, 0.78, 0.478], rot: [0, 0, 0.5], bevel: 0.005 }));
+    k.group({ rot: [0, (i / 12) * TAU, 0] }, () => k.box(0.1, 0.28, 0.02, { ...BLACK, at: [0, 0.78, 0.478], rot: [0, 0, 0.5], bevel: 0 }));
   }
-  k.torus(0.3, 0.05, 22, 6, { color: 0xff6a1a, glow: 2.4, at: [0, 1.09, 0] });
+  k.torus(0.3, 0.05, 18, 6, { color: 0xff6a1a, glow: 2.4, at: [0, 1.09, 0] });
   k.cyl(0.12, 0.12, 0.12, 12, { ...BLACK, at: [0.0, 1.1, 0] });
   k.cyl(0.07, 0.07, 0.04, 12, { color: 0xffb030, glow: 3, at: [0, 1.17, 0] });
-  return k.build([0, 0.5, 0.45]);
+  return k.build([0, 0.5, 0.45], 'above');
 };
 
 /** Icono 3D de cada power-up, legible de un vistazo mientras gira. */

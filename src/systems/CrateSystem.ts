@@ -1,13 +1,16 @@
-import { InstancedMesh, Matrix4, Object3D } from 'three';
-import { Solid } from '../game/ArenaGrid';
+import { InstancedMesh, Object3D } from 'three';
+import type { BufferGeometry } from 'three';
 import { BLASTS, BOMB, CRATES } from '../game/config';
+import { LEVEL, Solid } from '../game/level';
+import type { Sector } from '../game/level';
+import type { Vec2 } from '../game/MapGrid';
 import { chance, clamp, pick, shuffle } from '../game/math';
 import type { World } from '../game/World';
 import { Mark } from '../gfx/batches';
 import { rgb } from '../gfx/color';
 import type { DrawList } from '../gfx/DrawList';
-import { SurfaceMaterial } from '../gfx/materials';
-import { barrelGeometry, crateGeometry } from '../gfx/models/props';
+import { SurfaceMaterial, shadowOnly } from '../gfx/materials';
+import { barrelGeometry, barrelShadow, crateGeometry, crateShadow } from '../gfx/models/props';
 import type { Blast } from './BombSystem';
 
 type Prop = Solid.Crate | Solid.Barrel;
@@ -23,78 +26,105 @@ const FALL_TIME = 0.62;
 const ORANGE = rgb(0xff7a1a);
 const SUPPLY = rgb(0x7fb2ff);
 const NEIGHBOURS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+/*
+ * Solo se dibujan las cajas que pueden verse: el mapa tiene más de cien. La
+ * cámara mira hacia el norte, así que lo visible es un trapecio que se abre.
+ */
+const NORTH = 28;
+const SOUTH = 18;
+const WIDE = 19;
+const seen = (dx: number, dz: number): boolean => dz > -NORTH && dz < SOUTH && Math.abs(dx) < WIDE + 0.6 * Math.max(0, -dz);
+
+/**
+ * Celdas de un distrito donde puede haber una caja: las que tienen suelo por
+ * los ocho lados. Así ningún paso ni borde queda nunca bloqueado.
+ */
+const slotsOf = (s: Sector): number[] => {
+  const { cols, ground } = LEVEL;
+  return s.floor.filter((i) => {
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) if (ground[i + dr * cols + dc] !== Solid.Empty) return false;
+    }
+    return true;
+  });
+};
 
 /** Cajas y barriles: reparto, rotura, explosión en cadena y reabastecimiento aéreo. */
 export class CrateSystem {
   private readonly crates: InstancedMesh;
   private readonly barrels: InstancedMesh;
+  /** Siluetas que dan la sombra de cajas y barriles; comparten sus matrices. */
+  private readonly shades: readonly InstancedMesh[];
   private readonly falling: Falling[] = [];
   /** Barriles ya encendidos: siguen en pie hasta que les llega la cadena. */
   private readonly lit = new Map<number, number>();
   private readonly dummy = new Object3D();
+  private readonly slots = LEVEL.sectors.map(slotsOf);
   private shown = -1;
+  private readonly shownAt: Vec2 = { x: 0, z: 0 };
 
   constructor(private readonly world: World) {
     const mat = new SurfaceMaterial({ color: 0x9fc0ff, strength: 0.3 });
     this.crates = new InstancedMesh(crateGeometry(), mat, 72);
     this.barrels = new InstancedMesh(barrelGeometry(), mat, 28);
-    for (const m of [this.crates, this.barrels]) {
-      m.castShadow = m.receiveShadow = true;
+    const shade = (of: InstancedMesh, geometry: BufferGeometry): InstancedMesh => {
+      const m = new InstancedMesh(geometry, shadowOnly, 1);
+      m.instanceMatrix = of.instanceMatrix;
+      return m;
+    };
+    this.shades = [shade(this.crates, crateShadow()), shade(this.barrels, barrelShadow())];
+    for (const m of [this.crates, this.barrels, ...this.shades]) {
+      m.receiveShadow = !this.shades.includes(m);
+      m.castShadow = !m.receiveShadow;
       m.frustumCulled = false;
       m.count = 0;
-      m.setMatrixAt(0, new Matrix4());
       world.scene.add(m);
     }
   }
 
+  /** Vacía el mapa y reparte de nuevo. El jugador ya debe estar en su sitio. */
   reset(): void {
     this.falling.length = 0;
     this.lit.clear();
-    this.world.grid.reset();
-    for (const f of this.plan(CRATES.initialCrates, CRATES.initialBarrels)) this.world.grid.set(f.cell, f.solid);
+    for (const s of LEVEL.sectors) for (const f of this.plan(s, 1)) this.world.grid.set(f.cell, f.solid);
     this.shown = -1;
   }
 
   // ----------------------------------------------------------------- reparto
 
   /**
-   * Elige celdas libres formando grupitos (las cadenas necesitan vecinos).
-   * El anillo exterior y el centro quedan siempre despejados.
+   * Repone la fracción `share` de lo que falta en un distrito, formando
+   * grupitos (las cadenas necesitan vecinos). El centro queda despejado.
    */
-  private plan(crates: number, barrels: number): Falling[] {
+  private plan(sector: Sector, share: number): Falling[] {
     const g = this.world.grid;
     const p = this.world.player;
+    const slots = this.slots[sector.index]!;
+    const allowed = new Set(slots);
     const taken = new Set<number>(this.falling.map((f) => f.cell));
-    const free = (c: number, r: number): boolean => {
-      if (c < 1 || r < 1 || c > g.cols - 2 || r > g.rows - 2) return false;
-      const x = g.centerX(c);
-      const z = g.centerZ(r);
-      return g.get(c, r) === Solid.Empty && !taken.has(g.index(c, r)) &&
-        Math.hypot(x, z) > 3.2 && Math.hypot(x - p.x, z - p.z) > 3.2;
+    const free = (i: number): boolean => {
+      if (!allowed.has(i) || taken.has(i) || g.cells[i] !== Solid.Empty) return false;
+      const { x, z } = g.center(i);
+      return Math.hypot(x - sector.x, z - sector.z) > 3.2 && Math.hypot(x - p.x, z - p.z) > 3.2;
     };
-    const cells: number[] = [];
-    const seeds: number[] = [];
-    for (let r = 0; r < g.rows; r++) {
-      for (let c = 0; c < g.cols; c++) {
-        const s = g.get(c, r);
-        if (free(c, r)) cells.push(g.index(c, r));
-        else if (s === Solid.Crate || s === Solid.Barrel) seeds.push(g.index(c, r));
-      }
-    }
-    shuffle(cells);
+    const cells = shuffle(slots.filter(free));
+    const seeds = slots.filter((i) => g.cells[i] === Solid.Crate || g.cells[i] === Solid.Barrel);
+    const have = (solid: Prop): number => seeds.filter((i) => g.cells[i] === solid).length;
+    const need = (solid: Prop, per: number): number => Math.max(0, Math.ceil((sector.floor.length / per - have(solid)) * share));
+    const crates = need(Solid.Crate, CRATES.perCrate);
+    const barrels = need(Solid.Barrel, CRATES.perBarrel);
+
     const out: Falling[] = [];
     const place = (solid: Prop, cluster: number): void => {
       let cell = -1;
       if (seeds.length > 0 && chance(cluster)) {
-        const s = pick(seeds);
         const [dc, dr] = pick(NEIGHBOURS);
-        const c = (s % g.cols) + dc;
-        const r = Math.floor(s / g.cols) + dr;
-        if (free(c, r)) cell = g.index(c, r);
+        const near = pick(seeds) + dr * g.cols + dc;
+        if (free(near)) cell = near;
       }
       while (cell < 0 && cells.length > 0) {
         const i = cells.pop()!;
-        if (free(i % g.cols, Math.floor(i / g.cols))) cell = i;
+        if (free(i)) cell = i;
       }
       if (cell < 0) return;
       taken.add(cell);
@@ -106,17 +136,9 @@ export class CrateSystem {
     return out;
   }
 
-  /** Entre oleadas cae del cielo parte de lo destruido. */
-  refill(): void {
-    let crates = 0;
-    let barrels = 0;
-    for (const s of this.world.grid.cells) {
-      if (s === Solid.Crate) crates++;
-      else if (s === Solid.Barrel) barrels++;
-    }
-    const need = (have: number, want: number): number => clamp(Math.ceil((want - have) * 0.6), 0, want);
-    const drops = shuffle(this.plan(need(crates, CRATES.initialCrates), need(barrels, CRATES.initialBarrels)));
-    drops.forEach((f, i) => {
+  /** Entre oleadas cae del cielo parte de lo destruido en el distrito que toca. */
+  refill(sector: Sector): void {
+    shuffle(this.plan(sector, 0.6)).forEach((f, i) => {
       f.t = -0.5 - i * 0.07;
       this.falling.push(f);
     });
@@ -124,9 +146,8 @@ export class CrateSystem {
 
   // ------------------------------------------------------------------ rotura
 
-  private at(cell: number): { x: number; z: number } {
-    const g = this.world.grid;
-    return { x: g.centerX(cell % g.cols), z: g.centerZ(Math.floor(cell / g.cols)) };
+  private at(cell: number): Vec2 {
+    return this.world.grid.center(cell);
   }
 
   /** Alcanza a todo lo que toque el anillo de la explosión. */
@@ -202,9 +223,12 @@ export class CrateSystem {
   // ------------------------------------------------------------------ dibujo
 
   draw(d: DrawList): void {
-    const g = this.world.grid;
-    if (this.falling.length > 0 || this.shown !== g.version) {
+    const { grid: g, player: p } = this.world;
+    const moved = Math.hypot(p.x - this.shownAt.x, p.z - this.shownAt.z) > 2;
+    if (this.falling.length > 0 || moved || this.shown !== g.version) {
       this.shown = this.falling.length > 0 ? -1 : g.version;
+      this.shownAt.x = p.x;
+      this.shownAt.z = p.z;
       this.rebuild();
     }
     for (const f of this.falling) {
@@ -252,15 +276,20 @@ export class CrateSystem {
       this.dummy.updateMatrix();
       mesh.setMatrixAt(i, this.dummy.matrix);
     };
-    for (let i = 0; i < g.cells.length; i++) {
-      const s = g.cells[i] as Solid;
-      if (s === Solid.Crate || s === Solid.Barrel) put(i, s, 0);
+    const { x, z } = this.shownAt;
+    const wide = WIDE + 0.6 * NORTH;
+    for (let r = g.row(z - NORTH); r <= g.row(z + SOUTH); r++) {
+      for (let c = g.col(x - wide); c <= g.col(x + wide); c++) {
+        const s = g.get(c, r);
+        if ((s === Solid.Crate || s === Solid.Barrel) && seen(g.centerX(c) - x, g.centerZ(r) - z)) put(g.index(c, r), s, 0);
+      }
     }
     for (const f of this.falling) {
-      if (f.t > 0) put(f.cell, f.solid, 15 * (1 - f.t * f.t));
+      const a = this.at(f.cell);
+      if (f.t > 0 && seen(a.x - x, a.z - z)) put(f.cell, f.solid, 15 * (1 - f.t * f.t));
     }
-    this.crates.count = Math.min(nc, this.crates.instanceMatrix.count);
-    this.barrels.count = Math.min(nb, this.barrels.instanceMatrix.count);
+    this.crates.count = this.shades[0]!.count = Math.min(nc, this.crates.instanceMatrix.count);
+    this.barrels.count = this.shades[1]!.count = Math.min(nb, this.barrels.instanceMatrix.count);
     this.crates.instanceMatrix.needsUpdate = true;
     this.barrels.instanceMatrix.needsUpdate = true;
   }

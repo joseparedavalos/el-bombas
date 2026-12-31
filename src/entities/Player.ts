@@ -1,6 +1,8 @@
 import { Vector3 } from 'three';
-import type { Vec2 } from '../game/ArenaGrid';
 import { BOMB, MAX_SHIELD, MAX_SPEED_LEVEL, PLAYER, SPEED_STEP } from '../game/config';
+import { Solid } from '../game/level';
+import { Mask } from '../game/MapGrid';
+import type { Vec2 } from '../game/MapGrid';
 import { angleDelta, clamp, damp, dampAngle, headingOf } from '../game/math';
 import type { Intent } from '../game/types';
 import type { World } from '../game/World';
@@ -38,6 +40,10 @@ export class Player implements Vec2 {
 
   private dashX = 0;
   private dashZ = 0;
+  /** Este dash salva un canal: 0..1 mientras vuela por encima. */
+  private vaulting = false;
+  private vaultTime = 1;
+  private hop = 0;
   private knockX = 0;
   private knockZ = 0;
   private stride = 0;
@@ -52,9 +58,9 @@ export class Player implements Vec2 {
     this.model.torso.rotation.order = 'YXZ';
   }
 
-  reset(): void {
-    this.x = 0;
-    this.z = 2.2;
+  reset(x = 0, z = 2.2): void {
+    this.x = x;
+    this.z = z;
     this.vx = this.vz = this.knockX = this.knockZ = 0;
     this.hp = PLAYER.hp;
     this.shield = 0;
@@ -63,7 +69,8 @@ export class Player implements Vec2 {
     this.maxBombs = BOMB.base;
     this.radiusLevel = this.speedLevel = this.megaBombs = 0;
     this.invuln = 1;
-    this.dashCooldown = this.dashTime = 0;
+    this.dashCooldown = this.dashTime = this.hop = 0;
+    this.vaulting = false;
     this.danger = 0;
     this.recoil = 0;
     this.model.root.visible = true;
@@ -107,7 +114,17 @@ export class Player implements Vec2 {
     this.knockZ = damp(this.knockZ, 0, 9, dt);
     this.x += (this.vx + this.knockX) * dt;
     this.z += (this.vz + this.knockZ) * dt;
-    this.world.grid.resolve(this, PLAYER.radius);
+    const { grid } = this.world;
+    if (this.vaulting && this.dashTime > 0) {
+      this.hop = Math.sin(clamp(1 - this.dashTime / this.vaultTime, 0, 1) * Math.PI) * 0.75;
+      grid.resolve(this, PLAYER.radius, Mask.Tossed);
+    } else {
+      this.hop = Math.max(0, this.hop - dt * 6);
+      this.vaulting = false;
+      grid.resolve(this, PLAYER.radius);
+    }
+    // El Bombas nunca se cae: en el peor de los casos vuelve al borde.
+    if (this.dashTime <= 0 && grid.hollow(this.x, this.z)) grid.ground(this, PLAYER.radius);
 
     const aim = this.world.aim.point;
     const dx = aim.x - this.x;
@@ -124,9 +141,30 @@ export class Player implements Vec2 {
       this.dashZ = Math.cos(this.heading);
     }
     this.dashTime = PLAYER.dashTime;
+    const over = this.vaultLength();
+    this.vaulting = over > 0;
+    if (this.vaulting) this.dashTime = this.vaultTime = Math.max(PLAYER.dashTime, over / PLAYER.dashSpeed);
     this.dashCooldown = PLAYER.dashCooldown;
     this.invuln = Math.max(this.invuln, PLAYER.dashInvuln);
     this.world.bus.emit('player:dash', { x: this.x, z: this.z, dx: this.dashX, dz: this.dashZ });
+  }
+
+  /**
+   * Metros que debe recorrer el dash para caer al otro lado de un canal, o 0 si
+   * no hay canal por medio o no hay dónde caer (el abismo hace de muro).
+   */
+  private vaultLength(): number {
+    const { grid } = this.world;
+    const reach = PLAYER.dashSpeed * PLAYER.dashTime;
+    let gap = false;
+    for (let s = 0.2; s <= reach + PLAYER.vault; s += 0.1) {
+      const c = grid.cells[grid.cell(this.x + this.dashX * s, this.z + this.dashZ * s)];
+      if (c === Solid.Void) {
+        if (!gap && s > reach) return 0;
+        gap = true;
+      } else if (gap) return c === Solid.Empty ? s + PLAYER.radius + 0.15 : 0;
+    }
+    return 0;
   }
 
   kick(): void {
@@ -220,7 +258,7 @@ export class Player implements Vec2 {
 
     const bob = Math.abs(Math.cos(this.stride)) * 0.055 * run;
     const breathe = Math.sin(this.time * 2.4) * 0.012 * (1 - Math.min(1, run));
-    m.root.position.set(this.x, 0, this.z);
+    m.root.position.set(this.x, this.hop, this.z);
     m.hips.rotation.y = this.hips;
     m.hips.position.y = bob * 0.6;
     m.torso.position.y = 0.72 + bob + breathe;
@@ -239,7 +277,7 @@ export class Player implements Vec2 {
 
   draw(d: DrawList): void {
     if (!this.alive) return;
-    d.stains.shadow(this.x, this.z, 0.72, 0.62);
+    if (!this.world.grid.hollow(this.x, this.z)) d.stains.shadow(this.x, this.z, 0.72, 0.62);
     if (this.shield > 0) {
       const a = 0.42 + 0.08 * Math.sin(this.time * 4) + this.shieldPulse;
       d.domes.add(this.x, 0.1, this.z, 1.2, CYAN, a, 0.3, this.time * 0.05);

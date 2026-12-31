@@ -1,6 +1,9 @@
-import { ARENA, ELITE, ROBOTS, WAVES, isBossKind } from '../../game/config';
+import { ELITE, ROBOTS, WAVES, isBossKind } from '../../game/config';
 import type { RobotKind, RobotStats } from '../../game/config';
-import type { Vec2 } from '../../game/ArenaGrid';
+import { LEVEL, Solid } from '../../game/level';
+import { Mask } from '../../game/MapGrid';
+import type { Vec2 } from '../../game/MapGrid';
+import type { AlertKind } from '../../game/events';
 import { clamp, clamp01, damp, easeOutBack, headingOf, turnToward } from '../../game/math';
 import type { World } from '../../game/World';
 import { Mark } from '../../gfx/batches';
@@ -12,8 +15,14 @@ import type { RobotModel } from '../../gfx/models/robots';
 import type { Blast } from '../../systems/BombSystem';
 
 const GOLD = rgb(ELITE.color);
+/** Lo que tarda en perderse de vista quien cae por un borde. */
+const PLUNGE = 0.95;
+/** Frenado del empuje: un impulso `v` desplaza `v / DRAG` metros. */
+const DRAG = 7;
+/** Con el borde a menos de esto, la onda expansiva lo tira. */
+const OVERBOARD = 1.6;
 
-/** Base común: vida, portal de aparición, inercia, destello de daño y barra. */
+/** Base común: vida, portal de aparición, inercia, caídas, destello de daño y barra. */
 export abstract class Robot implements Vec2 {
   readonly model: RobotModel;
   readonly boss: boolean;
@@ -40,12 +49,19 @@ export abstract class Robot implements Vec2 {
   protected flash = 0;
   protected readonly flying: boolean = false;
   protected readonly heavy: boolean = false;
+  /** Pasa por encima de cajas y barriles sin romperlos. */
+  protected readonly climbs: boolean = false;
   /** 1 = lo empuja cualquier cosa; 0 = ni se inmuta. */
   protected readonly pushable: number = 1;
+  /** En pleno salto: solo lo detienen los muros. */
+  protected airborne = false;
 
   private readonly spawnTime: number;
   private knockX = 0;
   private knockZ = 0;
+  /** Segundos que lleva cayendo; 0 = con los pies en el suelo. */
+  private plunge = 0;
+  private stray = 0;
   private hpLag = 1;
   private barTime = 0;
 
@@ -76,7 +92,17 @@ export abstract class Robot implements Vec2 {
 
   /** ¿Se le puede apuntar, pegar y herir? */
   get active(): boolean {
-    return this.alive && this.spawnIn <= 0;
+    return this.alive && this.spawnIn <= 0 && this.plunge === 0;
+  }
+
+  /** Camuflado: la mira no lo fija sola. */
+  get hidden(): boolean {
+    return false;
+  }
+
+  /** Va camino del fondo: ya no cuenta para nadie. */
+  get falling(): boolean {
+    return this.plunge > 0;
   }
 
   protected abstract think(dt: number): void;
@@ -96,6 +122,14 @@ export abstract class Robot implements Vec2 {
 
   update(dt: number): void {
     this.age += dt;
+    if (this.plunge > 0) {
+      this.plunge += dt;
+      this.x += this.knockX * dt;
+      this.z += this.knockZ * dt;
+      this.midY = this.height * 0.55 + this.drop;
+      if (this.plunge > PLUNGE) this.alive = false;
+      return;
+    }
     if (this.spawnIn > 0) {
       this.spawnIn -= dt;
       this.heading = this.toPlayer();
@@ -103,22 +137,58 @@ export abstract class Robot implements Vec2 {
       return;
     }
     this.think(dt);
-    this.knockX = damp(this.knockX, 0, 7, dt);
-    this.knockZ = damp(this.knockZ, 0, 7, dt);
+    if (!this.alive) return;
+    this.knockX = damp(this.knockX, 0, DRAG, dt);
+    this.knockZ = damp(this.knockZ, 0, DRAG, dt);
     this.x += (this.vx + this.knockX) * dt;
     this.z += (this.vz + this.knockZ) * dt;
     if (this.flying) {
-      const mx = ARENA.halfW - this.radius;
-      const mz = ARENA.halfD - this.radius;
-      this.x = clamp(this.x, -mx, mx);
-      this.z = clamp(this.z, -mz, mz);
-    } else {
-      if (this.heavy) this.world.crates.crush(this.x, this.z, this.radius);
-      this.onWall(this.world.grid.resolve(this, this.radius, this.heavy) !== 0);
-    }
+      this.x = clamp(this.x, -LEVEL.halfW, LEVEL.halfW);
+      this.z = clamp(this.z, -LEVEL.halfD, LEVEL.halfD);
+    } else this.walk();
+    // Quien se queda muy atrás se teletransporta: la pelea no se enfría.
+    this.stray = this.world.sectors.strayed(this.x, this.z) ? this.stray + dt : 0;
+    if (this.stray > (this.boss ? 4 : 1.8)) this.recall();
+  }
+
+  private walk(): void {
+    const { grid, crates } = this.world;
+    if (this.heavy) crates.crush(this.x, this.z, this.radius);
+    // Una onda expansiva puede sacarlo por el borde; su propio pie, nunca.
+    const tossed = !this.boss && Math.hypot(this.knockX, this.knockZ) > 2.4;
+    const mask = this.airborne ? Mask.Leap : tossed ? Mask.Tossed : this.heavy || this.climbs ? Mask.Heavy : Mask.Walk;
+    this.onWall(grid.resolve(this, this.radius, mask) !== 0);
+    if (this.airborne || !grid.hollow(this.x, this.z)) return;
+    if (this.boss) grid.ground(this, this.radius);
+    else this.fall();
   }
 
   protected onWall(_hit: boolean): void {}
+
+  private fall(): void {
+    this.plunge = 1e-3;
+    const speed = Math.hypot(this.knockX, this.knockZ) || 1;
+    this.knockX *= 3 / speed;
+    this.knockZ *= 3 / speed;
+    this.world.bus.emit('robot:kill', { robot: this, chainDepth: 0, x: this.x, z: this.z, fell: true });
+  }
+
+  /** Altura respecto al suelo mientras cae. */
+  private get drop(): number {
+    return -13 * this.plunge * this.plunge;
+  }
+
+  private recall(): void {
+    const at = this.world.sectors.spot(this.boss ? 8 : 10, this.boss);
+    this.x = at.x;
+    this.z = at.z;
+    this.vx = this.vz = this.knockX = this.knockZ = this.stray = 0;
+    this.spawnIn = this.spawnTime;
+    this.onRecall();
+  }
+
+  /** Al teletransportarse se olvida del ataque que tuviera a medias. */
+  protected onRecall(): void {}
 
   push(dx: number, dz: number): void {
     this.knockX += dx * this.pushable;
@@ -145,7 +215,8 @@ export abstract class Robot implements Vec2 {
       const dx = this.x - fromX;
       const dz = this.z - fromZ;
       const l = Math.hypot(dx, dz) || 1;
-      this.push((dx / l) * 6.5, (dz / l) * 6.5);
+      const kick = Math.max(5.6 + Math.min(4.4, amount * 0.028), this.overboard(dx / l, dz / l));
+      this.push((dx / l) * kick, (dz / l) * kick);
     }
     this.world.bus.emit('robot:hit', { robot: this, amount, blocked });
     if (this.hp > 0) return false;
@@ -153,11 +224,32 @@ export abstract class Robot implements Vec2 {
     return true;
   }
 
+  /**
+   * Empuje que hace falta para que la onda lo tire por un borde que tenga a la
+   * espalda; 0 si no lo hay. Los bordes son un arma: conviene que se note.
+   */
+  private overboard(dx: number, dz: number): number {
+    const { grid } = this.world;
+    for (let d = 0.5; d <= OVERBOARD; d += 0.5) {
+      const x = this.x + dx * d;
+      const z = this.z + dz * d;
+      if (grid.hollow(x, z)) return (d + 0.6) * DRAG;
+      if (grid.solidAt(x, z) !== Solid.Empty) return 0;
+    }
+    return 0;
+  }
+
   kill(depth: number, chain: number): void {
     if (!this.alive) return;
     this.alive = false;
-    this.world.bus.emit('robot:kill', { robot: this, chainDepth: depth, x: this.x, z: this.z });
+    this.world.bus.emit('robot:kill', { robot: this, chainDepth: depth, x: this.x, z: this.z, fell: false });
     this.onDeath(depth, chain);
+  }
+
+  /** Lo repara un aliado. */
+  mend(amount: number): void {
+    this.hp = Math.min(this.maxHp, this.hp + amount);
+    this.barTime = Math.max(this.barTime, 0.6);
   }
 
   dispose(): void {
@@ -190,16 +282,46 @@ export abstract class Robot implements Vec2 {
   /** Avanza hacia el jugador esquivando obstáculos. */
   protected chase(speed: number, accel: number, dt: number): void {
     const p = this.world.player;
-    this.world.nav.steer(this.steer, this.x, this.z, p.x, p.z, this.radius, this.heavy);
+    this.world.nav.steer(this.steer, this.x, this.z, p.x, p.z, this.radius, this.heavy || this.climbs);
     this.drive(this.steer.x * speed, this.steer.z * speed, accel, dt);
+  }
+
+  /** Anuncia un ataque o un gesto: de aquí salen sonido y efectos. */
+  protected alert(kind: AlertKind): void {
+    this.world.bus.emit('robot:alert', { robot: this, kind });
+  }
+
+  /** ¿Hay línea de tiro a la altura `y`? */
+  protected sees(y = 1.2): boolean {
+    const p = this.world.player;
+    return this.world.grid.raycast(this.x, this.z, p.x, p.z, Mask.Sight, y) === 1;
+  }
+
+  /**
+   * Se mantiene entre `near` y `far` metros del jugador, con vista, y se
+   * desplaza de lado hacia `side` (±1). Devuelve si está en posición de tiro.
+   */
+  protected hold(near: number, far: number, side: number, accel: number, dt: number): boolean {
+    const dist = this.distToPlayer();
+    const sees = this.sees();
+    if (!sees || dist > far + 2.5) {
+      this.chase(this.speed, accel, dt);
+      return false;
+    }
+    const a = this.toPlayer();
+    const back = dist < near ? -1.25 : dist > far ? 0.8 : 0;
+    const s = Math.sin(a);
+    const c = Math.cos(a);
+    this.drive((s * back + c * side * 0.75) * this.speed, (c * back - s * side * 0.75) * this.speed, accel, dt);
+    return true;
   }
 
   // ------------------------------------------------------------------ dibujo
 
   animate(dt: number): void {
     const root = this.model.root;
-    root.position.set(this.x, 0, this.z);
-    root.rotation.y = this.heading;
+    root.position.set(this.x, this.drop, this.z);
+    root.rotation.set(this.plunge * 2.6, this.heading, this.plunge * 1.7);
     const base = this.elite ? ELITE.scale : 1;
     if (this.spawnIn > 0) {
       const k = 1 - this.spawnIn / (this.spawnTime * 0.34);
@@ -222,6 +344,7 @@ export abstract class Robot implements Vec2 {
   }
 
   draw(d: DrawList): void {
+    if (this.plunge > 0) return;
     if (this.spawnIn > 0) {
       const k = 1 - this.spawnIn / this.spawnTime;
       const r = this.radius + 0.7;
@@ -229,11 +352,13 @@ export abstract class Robot implements Vec2 {
       d.beams.line(0, this.x, 0, this.z, this.x, 5 + 3 * k, this.z, r * 0.6 * (1 - k * 0.5), this.tint, 0.12 + 0.4 * k);
       return;
     }
-    d.stains.shadow(this.x, this.z, this.radius * 1.55, this.flying ? 0.45 : 0.6);
+    if (!this.world.grid.hollow(this.x, this.z)) {
+      d.stains.shadow(this.x, this.z, this.radius * 1.55, this.hidden ? 0.16 : this.flying ? 0.45 : 0.6);
+    }
     if (this.elite) {
       d.markers.ring(Mark.Aura, this.x, this.z, this.radius + 0.5, GOLD, 0.95);
     }
-    if (!this.boss && (this.barTime > 0 || (this.elite && this.hp < this.maxHp))) {
+    if (!this.boss && !this.hidden && (this.barTime > 0 || (this.elite && this.hp < this.maxHp))) {
       const a = this.elite ? 1 : Math.min(1, this.barTime * 2);
       d.bars.add(this.x, this.height + 0.55, this.z, 0.42 + this.radius * 0.4, clamp01(this.hp / this.maxHp), this.hpLag, this.tint, a);
     }

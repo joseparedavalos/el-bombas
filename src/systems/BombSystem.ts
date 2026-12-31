@@ -1,7 +1,8 @@
 import { Bomb, BombState } from '../entities/Bomb';
 import type { Robot } from '../entities/robots/Robot';
-import { SOLID_HEIGHT, Solid } from '../game/ArenaGrid';
 import { BOMB } from '../game/config';
+import { Solid } from '../game/level';
+import { Mask } from '../game/MapGrid';
 import { angleDelta, clamp, clamp01, invLerp, lerp } from '../game/math';
 import type { World } from '../game/World';
 import { Mark } from '../gfx/batches';
@@ -9,7 +10,7 @@ import type { RGB } from '../gfx/batches';
 import { mixRgb, rgb } from '../gfx/color';
 import type { DrawList } from '../gfx/DrawList';
 
-export type BlastKind = 'bomb' | 'mega' | 'barrel' | 'kamikaze' | 'boss';
+export type BlastKind = 'bomb' | 'mega' | 'barrel' | 'kamikaze' | 'mine' | 'boss';
 
 export interface Blast {
   kind: BlastKind;
@@ -69,7 +70,9 @@ export class BombSystem {
 
   /** Bombas en juego (en vuelo o armadas). */
   get count(): number {
-    return this.list.length;
+    let n = 0;
+    for (const b of this.list) if (b.state !== BombState.Lost) n++;
+    return n;
   }
 
   newChain(): number {
@@ -106,7 +109,9 @@ export class BombSystem {
     b.toZ = aim.point.z;
     const dist = Math.hypot(b.toX - b.x, b.toZ - b.z);
     b.flightTime = clamp(dist / 19, 0.17, 0.46);
-    b.arc = 0.35 + dist * 0.13;
+    // Si hay algo por medio, un globo más alto lo salva.
+    const cover = this.world.grid.raycast(b.x, b.z, b.toX, b.toZ, Mask.Sight, 1) < 0.86;
+    b.arc = 0.35 + dist * 0.13 + (cover ? 1.2 : 0);
     this.list.push(b);
     p.kick();
     this.world.bus.emit('bomb:throw', { bomb: b, x: b.x, y: b.y, z: b.z, heading: p.heading });
@@ -120,7 +125,7 @@ export class BombSystem {
    */
   detonateAll(): void {
     const now = this.world.time;
-    const live = this.list.filter((b) => b.triggerAt < 0);
+    const live = this.list.filter((b) => b.triggerAt < 0 && b.state !== BombState.Lost);
     if (live.length === 0) return;
     this.world.bus.emit('bomb:detonate', { count: live.length });
     const armed: Bomb[] = [];
@@ -178,7 +183,11 @@ export class BombSystem {
         this.fly(b, dt);
         continue;
       }
-      this.settle(b, dt);
+      if (b.state === BombState.Armed) this.settle(b, dt);
+      if (b.state === BombState.Lost) {
+        this.sink(b, dt);
+        continue;
+      }
       b.fuse -= dt;
       b.beep -= dt;
       if (b.beep <= 0) {
@@ -207,6 +216,21 @@ export class BombSystem {
     this.watchPlayer();
   }
 
+  /** Se la traga el abismo. */
+  private sink(b: Bomb, dt: number): void {
+    b.sinking += 24 * dt;
+    b.y -= b.sinking * dt;
+    b.mesh.position.set(b.x, b.y, b.z);
+    b.mesh.rotation.x += dt * 7;
+    if (b.y < -16) this.release(b);
+  }
+
+  private lose(b: Bomb): void {
+    b.state = BombState.Lost;
+    b.sinking = 2;
+    this.world.bus.emit('bomb:lost', { bomb: b });
+  }
+
   private fly(b: Bomb, dt: number): void {
     if (b.target) {
       if (b.target.active) {
@@ -216,6 +240,8 @@ export class BombSystem {
     }
     b.flight = Math.min(1, b.flight + dt / b.flightTime);
     const t = b.flight;
+    const px = b.x;
+    const pz = b.z;
     b.x = lerp(b.fromX, b.toX, t);
     b.z = lerp(b.fromZ, b.toZ, t);
     const landY = b.target ? b.target.midY : 0.2;
@@ -232,14 +258,19 @@ export class BombSystem {
         return;
       }
     }
-    const solid = this.world.grid.solidAt(b.x, b.z);
-    const top = SOLID_HEIGHT[solid];
-    if (solid !== Solid.Empty && t > 0.2 && b.y < top + 0.12) {
-      const g = this.world.grid;
-      b.cell = g.index(g.col(b.x), g.row(b.z));
-      this.land(b, top + 0.2, 'block');
+    const { grid } = this.world;
+    const top = grid.topAt(b.x, b.z);
+    if (top > 0 && t > 0.12 && b.y < top + 0.12) {
+      b.cell = grid.cell(b.x, b.z);
+      if (top - b.y > 0.55) {
+        // Contra un costado: se queda pegada a la pared, a esa altura.
+        b.x = px;
+        b.z = pz;
+        this.land(b, b.y, 'block');
+      } else this.land(b, top + 0.2, 'block');
     } else if (t >= 1) {
-      this.land(b, 0.2, 'ground');
+      if (grid.hollow(b.x, b.z)) this.lose(b);
+      else this.land(b, 0.2, 'ground');
     }
   }
 
@@ -270,6 +301,10 @@ export class BombSystem {
 
   /** Mantiene la bomba pegada a su robot, posada en su caja o cayendo al suelo. */
   private settle(b: Bomb, dt: number): void {
+    if (b.host?.falling) {
+      b.host = null;
+      return this.lose(b);
+    }
     if (b.host) {
       const r = b.host;
       if (r.alive) {
@@ -285,7 +320,10 @@ export class BombSystem {
     } else if (b.cell >= 0 && this.world.grid.cells[b.cell] === Solid.Empty) {
       b.cell = -1;
     }
-    if (!b.host && b.cell < 0 && b.y > 0.2) b.y = Math.max(0.2, b.y - dt * 7);
+    if (!b.host && b.cell < 0) {
+      if (this.world.grid.hollow(b.x, b.z)) return this.lose(b);
+      if (b.y > 0.2) b.y = Math.max(0.2, b.y - dt * 7);
+    }
     const pop = 1 + 0.5 * Math.max(0, 1 - (b.age - b.flightTime) * 7);
     b.mesh.scale.setScalar((b.mega ? 1.7 : 1.12) * pop);
     b.mesh.position.set(b.x, b.y, b.z);
@@ -351,7 +389,7 @@ export class BombSystem {
     w.bus.emit('blast', b);
 
     const p = w.player;
-    if (Math.hypot(p.x - b.x, p.z - b.z) <= b.radius) p.hurt(b.playerDamage, b.x, b.z, !enemy && b.kind !== 'kamikaze');
+    if (Math.hypot(p.x - b.x, p.z - b.z) <= b.radius) p.hurt(b.playerDamage, b.x, b.z, !enemy && b.kind !== 'kamikaze' && b.kind !== 'mine');
     w.crates.blast(b);
     if (enemy) return;
 
@@ -439,9 +477,9 @@ export class BombSystem {
     const p = this.world.player;
     for (const b of this.list) {
       const lamp = b.mega ? PINK : b.fuse < BOMB.urgent ? RED : AMBER;
-      if (b.state === BombState.Flying) {
+      if (b.state !== BombState.Armed) {
         d.glows.add(b.x, b.y, b.z, 0.85, lamp, 1.1);
-        d.stains.shadow(b.x, b.z, 0.32, 0.4);
+        if (!this.world.grid.hollow(b.x, b.z)) d.stains.shadow(b.x, b.z, 0.32, 0.4);
         continue;
       }
       d.glows.add(b.x, b.y + 0.1, b.z, 0.5 + 0.3 * b.mat.glow, lamp, 0.55 + 0.35 * b.mat.glow);

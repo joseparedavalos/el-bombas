@@ -1,6 +1,5 @@
 import { PerspectiveCamera, Vector3 } from 'three';
-import { ARENA } from '../game/config';
-import { clamp, damp, dampAngle, lerp } from '../game/math';
+import { damp, dampAngle, lerp } from '../game/math';
 
 const FOV = 40;
 const TAN = Math.tan((FOV / 2) * (Math.PI / 180));
@@ -16,14 +15,17 @@ export type CameraMode = 'orbit' | 'follow' | 'death';
  * hacia la mira y vibra según el "trauma" acumulado por las explosiones.
  */
 export class CameraRig {
-  readonly camera = new PerspectiveCamera(FOV, 1, 1, 160);
+  readonly camera = new PerspectiveCamera(FOV, 1, 1, 220);
   mode: CameraMode = 'orbit';
+  /** De viaje entre distritos la cámara se aleja un poco: 0..1. */
+  roam = 0;
   /** Escala global de la vibración (accesibilidad). */
   shakeScale = 1;
   /** Hay controles táctiles en pantalla: el jugador no debe quedar debajo. */
   thumbs = false;
 
-  private readonly focus = new Vector3();
+  /** Punto del suelo al que mira. */
+  readonly focus = new Vector3();
   private yaw = 0.5;
   private pitch = 0.6;
   private dist = 26;
@@ -70,31 +72,27 @@ export class CameraRig {
     this.framed = base;
 
     if (this.mode === 'orbit') {
-      this.yaw += dt * 0.07;
-      this.pitch = damp(this.pitch, 0.68, 2, dt);
+      // Vaivén en vez de vuelta completa: los edificios quedan siempre al fondo.
+      this.yaw = Math.sin(this.time * 0.11) * 0.62;
+      this.pitch = damp(this.pitch, 0.72, 2, dt);
       this.dist = damp(this.dist, portrait ? base * 1.02 : base * 1.22, 2, dt);
-      this.focus.x = damp(this.focus.x, target.x * 0.25, 1.2, dt);
-      this.focus.z = damp(this.focus.z, target.z * 0.25, 1.2, dt);
+      this.focus.x = damp(this.focus.x, target.x, 1.4, dt);
+      this.focus.z = damp(this.focus.z, target.z, 1.4, dt);
     } else {
       const death = this.mode === 'death';
       this.yaw = dampAngle(this.yaw, 0, 3.4, dt);
       this.pitch = damp(this.pitch, death ? 0.78 : PITCH, 3.4, dt);
-      this.dist = damp(this.dist, death ? base * 0.66 : base, death ? 1.6 : 3.4, dt);
+      this.dist = damp(this.dist, death ? base * 0.66 : base * (1 + this.roam * 0.13), death ? 1.6 : 2.6, dt);
 
       // Adelanto hacia la mira, muy amortiguado para no marear.
       const lead = death ? 0 : 0.24;
       this.lookX = damp(this.lookX, (aimX - target.x) * lead, 4.5, dt);
       this.lookZ = damp(this.lookZ, (aimZ - target.z) * lead, 4.5, dt);
 
-      const halfW = base * TAN * cam.aspect;
-      const maxX = Math.max(0, ARENA.halfW - halfW * 0.6);
-      const maxZ = ARENA.halfD - 5.4;
-      let fx = clamp(target.x + this.lookX, -maxX, maxX);
-      let fz = clamp(target.z + this.lookZ, -maxZ, maxZ);
-      // En vertical los pulgares tapan el tercio inferior; en horizontal, las
-      // esquinas. En ambos casos el encuadre aparta de ahí al jugador.
-      if (this.thumbs && portrait) fz = Math.min(fz + 3.1, ARENA.halfD - 4.3);
-      else if (this.thumbs) fx = clamp(fx, target.x - halfW * 0.3, target.x + halfW * 0.5);
+      let fx = target.x + this.lookX;
+      let fz = target.z + this.lookZ;
+      // En vertical los pulgares tapan el tercio inferior: el jugador se encuadra más arriba.
+      if (this.thumbs && portrait) fz += 3.1;
 
       const g = this.glance;
       if (g.t < g.life) {
@@ -125,10 +123,21 @@ export class CameraRig {
     cam.updateMatrixWorld();
   }
 
+  /** Corte a un plano general sobre (x, z) que baja en picado hasta el jugador. */
+  reveal(x: number, z: number): void {
+    this.settle();
+    this.focus.set(x, 0, z);
+    this.yaw = 0.32;
+    this.pitch = 0.98;
+    this.framed = this.frameDistance();
+    this.dist = this.framed * 2.5;
+  }
+
   /** Olvida sacudidas y miradas de la partida anterior; la transición sigue siendo suave. */
   settle(): void {
     this.lookX = this.lookZ = 0;
     this.trauma = 0;
+    this.roam = 0;
     this.kickV.set(0, 0, 0);
     this.glance.life = 0;
   }

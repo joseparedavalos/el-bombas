@@ -3,12 +3,17 @@ import {
   PCFShadowMap, PMREMGenerator, SRGBColorSpace, Scene, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import type { WebGLRenderTarget } from 'three';
+import { lerp } from '../game/math';
 import { CameraRig } from './CameraRig';
 import { LightPool } from './LightPool';
 import { PostFX } from './PostFX';
 import { FrameGovernor, TIERS, initialTier } from './quality';
+import type { Mood } from './scenery/mood';
 
-const BACKDROP = 0x070b14;
+/** Del suelo hacia el sol, y mitad del recuadro que cubre el mapa de sombras. */
+const SUN = new Vector3(-11, 24, 9);
+const SHADE_W = 21;
+const SHADE_H = 18;
 
 /** Renderer, escena, luces y calidad. No sabe nada de las reglas del juego. */
 export class Stage {
@@ -27,8 +32,17 @@ export class Stage {
    */
   stale = true;
 
+  /** Color de la bruma y del fondo, y resplandor de la ciudad de abajo: los leen los shaders del decorado. */
+  readonly haze = new Color(0x0b1a30);
+  readonly cityGlow = new Color(0x3aa8ff);
+
   private readonly v = new Vector3();
-  private readonly sun = new DirectionalLight(0xd9e6ff, 2.5);
+  private readonly sun = new DirectionalLight(0xdce9ff, 2.5);
+  private readonly sky = new HemisphereLight(0xa4c6ff, 0x1c2c44, 0.85);
+  /** Ejes horizontal y vertical del mapa de sombras. */
+  private readonly shadeX = new Vector3(0, 1, 0).cross(SUN).normalize();
+  private readonly shadeY = SUN.clone().normalize().cross(this.shadeX);
+  private readonly tint = new Color();
   private env: WebGLRenderTarget | null = null;
   private tier: number;
 
@@ -48,21 +62,21 @@ export class Stage {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.info.autoReset = false;
 
-    this.scene.background = new Color(BACKDROP);
-    this.scene.fog = new Fog(BACKDROP, 30, 70);
-    this.scene.add(new HemisphereLight(0x9fc0ff, 0x2a1d14, 0.75));
+    this.scene.background = this.haze;
+    const fog = new Fog(0, 30, 70);
+    fog.color = this.haze;
+    this.scene.fog = fog;
+    this.scene.add(this.sky);
 
-    // Un solo mapa de sombras fijo que cubre toda la arena: sin parpadeos al moverse.
     const sun = this.sun;
-    sun.position.set(-11, 24, 9);
     sun.castShadow = true;
     const c = sun.shadow.camera;
-    c.left = -19;
-    c.right = 19;
-    c.top = 17;
-    c.bottom = -17;
-    c.near = 5;
-    c.far = 48;
+    c.left = -SHADE_W;
+    c.right = SHADE_W;
+    c.top = SHADE_H;
+    c.bottom = -SHADE_H;
+    c.near = 1;
+    c.far = 56;
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.035;
     sun.shadow.radius = 2.2;
@@ -138,10 +152,43 @@ export class Stage {
     return { x: cam.position.x + v.x * t, z: cam.position.z + v.z * t };
   }
 
+  /** Se acerca al ambiente de un distrito. `k` = 1 lo aplica de golpe. */
+  setMood(m: Mood, k: number): void {
+    const { tint, sky, sun } = this;
+    this.haze.lerp(tint.setHex(m.haze), k);
+    this.cityGlow.lerp(tint.setHex(m.city), k);
+    sky.color.lerp(tint.setHex(m.sky), k);
+    sky.groundColor.lerp(tint.setHex(m.ground), k);
+    sky.intensity = lerp(sky.intensity, m.fill, k);
+    sun.color.lerp(tint.setHex(m.sun), k);
+    sun.intensity = lerp(sun.intensity, m.key, k);
+  }
+
+  /**
+   * El sol acompaña a la cámara, así un solo mapa de sombras sirve para todo
+   * el nivel. Avanza de téxel en téxel: si no, los bordes temblarían al andar.
+   */
+  private followSun(): void {
+    const { sun, shadeX, shadeY, v } = this;
+    const { focus, distance } = this.rig;
+    // En pantalla se ve más suelo por delante del jugador que por detrás.
+    v.set(focus.x, 0, focus.z - distance * 0.13);
+    const snap = (axis: Vector3, size: number, texels: number): void => {
+      const step = size / Math.max(1, texels);
+      const at = v.dot(axis);
+      v.addScaledVector(axis, Math.round(at / step) * step - at);
+    };
+    snap(shadeX, SHADE_W * 2, sun.shadow.mapSize.x);
+    snap(shadeY, SHADE_H * 2, sun.shadow.mapSize.y);
+    sun.target.position.copy(v);
+    sun.position.copy(v).add(SUN);
+  }
+
   render(): void {
     const fog = this.scene.fog as Fog;
     fog.near = this.rig.distance + 6;
-    fog.far = this.rig.distance + 46;
+    fog.far = this.rig.distance + 52;
+    this.followSun();
     this.renderer.info.reset();
     this.post.render(this.scene, this.rig.camera);
     this.stale = false;

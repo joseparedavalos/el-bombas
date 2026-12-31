@@ -134,11 +134,13 @@ export const enum Mark {
   Pad = 8,
   /** Aura de élite. */
   Aura = 9,
+  /** Flecha de la guía hacia el siguiente distrito. */
+  Guide = 10,
 }
 
 export class Markers extends Batch {
   constructor() {
-    super(quad(-1), 96, [['iA', 4], ['iB', 4], ['iC', 4], ['iD', 3]], premultiplied(
+    super(quad(-1), 128, [['iA', 4], ['iB', 4], ['iC', 4], ['iD', 3]], premultiplied(
       /* glsl */ `
       attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec3 iD;
       varying vec2 vP; varying vec4 vColor; varying vec4 vK; varying float vR;
@@ -230,9 +232,16 @@ export class Markers extends Batch {
         } else if ( style == 8 ) {
           light = pow( max( 0.0, 1.0 - d ), 1.6 ) * 0.55;
           light += line( d - 0.86, 0.05, aa ) * step( 0.3, fract( turn * 3.0 + uTime * 0.25 ) ) * 1.3;
-        } else {
+        } else if ( style == 9 ) {
           float seg = step( 0.5, fract( turn * 2.0 + uTime * 0.6 ) );
           light = line( d - 0.92, 0.05, aa ) * seg * 1.5 + pow( max( 0.0, 1.0 - d ), 2.0 ) * 0.35;
+        } else {
+          // Punta de flecha hacia delante, con un eco más tenue detrás.
+          float tip = vP.y + abs( vP.x ) * 0.95;
+          float edge = 1.0 - smoothstep( 0.86, 0.94, abs( vP.x ) );
+          light = ( 1.0 - smoothstep( 0.15, 0.15 + aa * 2.0, abs( tip - 0.66 ) ) ) * edge * 1.25;
+          light += ( 1.0 - smoothstep( 0.1, 0.1 + aa * 2.0, abs( tip - 0.12 ) ) ) * edge * 0.45;
+          light += pow( max( 0.0, 1.0 - d ), 2.0 ) * 0.22;
         }
         gl_FragColor = vec4( col * light * vColor.a, cover * vColor.a );
       }`,
@@ -250,6 +259,11 @@ export class Markers extends Batch {
     const c = Math.cos(heading);
     const h = length / 2;
     this.push(Mark.Lane, x + s * h, 0.035, z + c * h, h, color, alpha, progress, 0, s, c, halfWidth);
+  }
+
+  /** Dibujo orientado (flechas) centrado en (x, z), que apunta hacia `heading`. */
+  arrow(style: Mark, x: number, z: number, heading: number, halfLength: number, halfWidth: number, color: RGB, alpha: number): void {
+    this.push(style, x, 0.03, z, halfLength, color, alpha, 1, 0, Math.sin(heading), Math.cos(heading), halfWidth);
   }
 
   private push(

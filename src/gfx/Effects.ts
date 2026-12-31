@@ -2,7 +2,9 @@ import type { Texture } from 'three';
 import { POWERS } from '../entities/PowerUp';
 import type { Robot } from '../entities/robots/Robot';
 import { ROBOTS } from '../game/config';
-import { clamp, clamp01, damp, easeOutCubic, rand, TAU } from '../game/math';
+import { LEVEL, Tile } from '../game/level';
+import type { SectorId } from '../game/level';
+import { chance, clamp, clamp01, damp, easeOutCubic, rand, TAU } from '../game/math';
 import type { TimeFlow } from '../game/TimeFlow';
 import type { World } from '../game/World';
 import type { Blast } from '../systems/BombSystem';
@@ -58,6 +60,20 @@ const HOT = rgb(0xbfefff, 1.1);
 const STEEL: RGB = [0.24, 0.27, 0.33];
 const DARK: RGB = [0.05, 0.055, 0.07];
 const SUIT = rgb(0xff7a1a, 0.8);
+const VIOLET = rgb(0xa86bff, 1.2);
+const SPRAY: RGB = [0.35, 0.95, 0.85];
+const STEAM: RGB = [0.2, 0.3, 0.29];
+const BRIDGE = rgb(0x46dcff);
+
+const EMBERS = rgb(0xff8a3a, 1.5);
+const DRIZZLE = rgb(0x9fb4ff, 0.32);
+const WINDBLOWN = rgb(0xcfe6ff, 0.7);
+const DUSTY = rgb(0xffe0a0, 0.8);
+const PETAL = rgb(0xff9ac8, 0.9);
+const FIREFLY = rgb(0xaaffc0, 1.6);
+
+/** Lo que flota en el aire de cada distrito: segundos entre partículas (con todo el detalle). */
+const AIR: Record<SectorId, number> = { plaza: 0.16, neon: 0.011, helipuerto: 0.05, fundicion: 0.045, muelles: 0.12, jardin: 0.07 };
 
 const MAX_SCORCH = 26;
 const SCORCH_LIFE = 11;
@@ -89,7 +105,7 @@ export class Effects {
     this.detail = stage.highDetail ? 1 : 0.62;
     this.particles = new Particles(stage.highDetail ? 2600 : 1500, noise);
     stage.scene.add(this.particles.mesh);
-    this.debris = new Debris(stage.scene);
+    this.debris = new Debris(stage.scene, world.grid);
     this.ghosts = new Ghosts(stage.scene, world.player.model.ghost);
     this.subscribe();
   }
@@ -161,7 +177,20 @@ export class Effects {
       else this.sparks(r.x, r.midY, r.z, r.boss ? 10 : 6, 8, 0.4, WHITE);
     });
 
-    bus.on('robot:kill', ({ robot }) => this.wreck(robot));
+    bus.on('robot:kill', ({ robot, fell, x, z }) => {
+      if (fell) this.plunge(x, z, robot.radius, robot.tint);
+      else this.wreck(robot);
+    });
+
+    bus.on('bomb:lost', ({ bomb: b }) => this.plunge(b.x, b.z, 0.25, FIRE));
+
+    bus.on('mine:arm', ({ x, z }) => {
+      this.pulse(x, 0.05, z, 0.2, 1.1, 0.35, VIOLET, 0.9, 0, false);
+      this.sparks(x, 0.3, z, 5, 3, 0.3, VIOLET);
+    });
+    bus.on('mine:tick', ({ x, z }) => {
+      this.puff(Puff.Glow, x, 0.4, z, 0.5, 0.9, 0.12, VIOLET);
+    });
 
     bus.on('robot:alert', ({ robot: r, kind }) => {
       const s = Math.sin(r.heading);
@@ -186,7 +215,49 @@ export class Effects {
           this.shake(0.55, r.x, r.z);
           break;
         case 'burst':
-          lights.flash(r.x, 1.6, r.z, r.tint, 12, 8, 0.12);
+          if (!r.boss) {
+            const [x, z] = [r.x + s * 0.95, r.z + c * 0.95];
+            this.puff(Puff.Glow, x, 1.1, z, 0.3, 0.55, 0.08, r.tint);
+            this.sparks(x, 1.1, z, 3, 5, 0.16, r.tint, s * 6, 0, c * 6);
+          }
+          lights.flash(r.x, 1.6, r.z, r.tint, r.boss ? 12 : 7, r.boss ? 8 : 5, 0.12);
+          break;
+        case 'crouch':
+          this.pulse(r.x, 0.05, r.z, r.radius + 1.3, r.radius * 0.6, 0.34, r.tint, 0.8, 0, false);
+          this.puff(Puff.Glow, r.x + s * 0.7, 0.7, r.z + c * 0.7, 0.25, 0.6, 0.3, r.tint);
+          break;
+        case 'leap':
+          for (let i = 0; i < 6; i++) this.smoke(r.x, 0.2, r.z, -s * rand(1, 4) + rand(-1, 1), rand(0.3, 1), -c * rand(1, 4) + rand(-1, 1), 0.2, 0.55, 0.42, DUST);
+          this.sparks(r.x, 0.3, r.z, 7, 4, 0.25, r.tint, -s * 5, 1, -c * 5);
+          break;
+        case 'dodge':
+          this.bits(r.x, 0.5, r.z, 8, r.radius, 2, r.tint);
+          for (let i = 0; i < 4; i++) this.smoke(r.x, 0.2, r.z, rand(-1.6, 1.6), rand(0.3, 0.8), rand(-1.6, 1.6), 0.18, 0.5, 0.4, DUST);
+          break;
+        case 'lay':
+          this.puff(Puff.Glow, r.x - s * 0.5, 0.9, r.z - c * 0.5, 0.35, 0.7, 0.14, VIOLET);
+          this.sparks(r.x - s * 0.5, 0.9, r.z - c * 0.5, 5, 4, 0.25, VIOLET);
+          break;
+        case 'heal':
+          this.bits(r.x, 0.6, r.z, 8, r.radius, 3, r.tint);
+          break;
+        case 'cloak':
+          this.pulse(r.x, 0.05, r.z, r.radius + 1.1, 0.2, 0.4, r.tint, 0.55, 0, false);
+          this.bits(r.x, 0.2, r.z, 12, r.radius * 0.8, 3.2, r.tint);
+          break;
+        case 'reveal':
+          this.pulse(r.x, 0.05, r.z, 0.2, r.radius + 1.8, 0.35, r.tint, 1.2, 0, false);
+          this.bits(r.x, 0.4, r.z, 14, r.radius, 2.4, r.tint);
+          lights.flash(r.x, 1.4, r.z, r.tint, 18, 6, 0.3);
+          break;
+        case 'slash':
+          this.sparks(r.x + s, 0.9, r.z + c, 12, 7, 0.25, r.tint, s * 4, 0.5, c * 4);
+          this.puff(Puff.Glow, r.x + s, 0.9, r.z + c, 0.9, 1.6, 0.12, r.tint);
+          break;
+        case 'beam':
+          this.puff(Puff.Glow, r.x + s * 0.9, 1.15, r.z + c * 0.9, 0.7, 1.3, 0.18, r.tint);
+          lights.flash(r.x + s * 1.4, 1.5, r.z + c * 1.4, r.tint, 26, 8, 0.4);
+          this.shake(0.12, r.x, r.z);
           break;
         case 'charge':
           this.pulse(r.x, 0.05, r.z, r.radius + 3, r.radius * 0.6, 0.5, r.tint, 0.8, 0, false);
@@ -261,6 +332,48 @@ export class Effects {
     });
 
     bus.on('boss:spawn', ({ robot: r }) => rig.glanceAt(r.x, r.z, 2.2));
+
+    bus.on('bridge:tile', ({ x, z }) => {
+      this.pulse(x, 0.05, z, 0.3, 1.15, 0.32, BRIDGE, 0.8, 0, false);
+      this.sparks(x, 0.1, z, Math.round(5 * this.detail), 4.5, 0.3, BRIDGE);
+      this.shake(0.05, x, z);
+    });
+    // De los puentes que se abren, la cámara mira el que lleva al siguiente distrito.
+    bus.on('sector:goal', ({ sector }) => {
+      const { grid, sectors } = this.world;
+      const opening = sectors.spans.find((s) => s.t === 0 && (s.bridge.a === sector.index || s.bridge.b === sector.index));
+      if (!opening) return;
+      const { cells } = opening.bridge;
+      const at = grid.center(cells[cells.length >> 1]!);
+      rig.glanceAt(at.x, at.z, 2.6);
+      lights.flash(at.x, 2, at.z, BRIDGE, 60, 14, 1.2);
+    });
+  }
+
+  /** Algo se va por el borde: chapuzón en la lava o el agua, o nada más que un destello en el abismo. */
+  private plunge(x: number, z: number, size: number, tint: RGB): void {
+    const { grid } = this.world;
+    if (grid.tile(x, z) !== Tile.Liquid) {
+      this.puff(Puff.Glow, x, -0.4, z, size, size * 2.2, 0.3, tint);
+      this.sparks(x, -0.2, z, Math.round(10 * size) + 3, 4, 0.6, tint, 0, -6, 0);
+      return;
+    }
+    const lava = LEVEL.sectors[grid.sector(x, z)]?.id === 'fundicion';
+    const n = 0.6 + size;
+    this.after(0.16, () => {
+      const color = lava ? FIRE : SPRAY;
+      this.pulse(x, 0.02, z, size, size * 2 + 1.2, 0.5, color, 0.9, 0, false);
+      this.sparks(x, 0, z, Math.round(16 * n), 6, 0.7, color, 0, 5, 0);
+      for (let i = 0; i < 5 * n; i++) this.smoke(x + rand(-0.4, 0.4), 0, z + rand(-0.4, 0.4), rand(-0.8, 0.8), rand(1.4, 3), rand(-0.8, 0.8), 0.3, 0.9, rand(0.6, 1), lava ? SMOKE : STEAM);
+      if (!lava) return;
+      for (let i = 0; i < 7 * n; i++) {
+        this.particles.emit({
+          kind: Puff.Fire, x: x + rand(-0.3, 0.3), y: -0.2, z: z + rand(-0.3, 0.3), vx: rand(-1.2, 1.2), vy: rand(1.5, 4), vz: rand(-1.2, 1.2),
+          life: rand(0.4, 0.8), size: 0.3 * n, sizeEnd: 0.75 * n, color: FIRE, colorEnd: EMBER, drag: 2.4,
+        });
+      }
+      this.stage.lights.flash(x, 1, z, FIRE, 40 * n, 8, 0.5);
+    });
   }
 
   // ------------------------------------------------------------- explosiones
@@ -272,6 +385,7 @@ export class Effects {
       case 'boss': tint = b.color ?? RED; break;
       case 'mega': tint = PINK; break;
       case 'kamikaze': tint = rgb(0xff4a28, 1.2); break;
+      case 'mine': tint = VIOLET; break;
       default: tint = b.stacked > 1 ? mixRgb(FIRE, GOLD, 0.7) : FIRE;
     }
     // La cadena se va calentando: del naranja al blanco azulado.
@@ -325,7 +439,7 @@ export class Effects {
 
   private wreck(r: Robot): void {
     const tint = rgb(ROBOTS[r.kind].color, 0.9);
-    const big = r.boss ? 2.4 : r.kind === 'tank' ? 1.6 : 1;
+    const big = r.boss ? 2.4 : r.kind === 'tank' ? 1.6 : r.kind === 'turret' ? 1.3 : 1;
     const n = Math.round((r.boss ? 46 : 7 + r.radius * 7) * this.detail);
     this.debris.burst(r.x, r.midY, r.z, r.radius, n, 5.4 + big * 1.5, [STEEL, tint, DARK, STEEL]);
     this.sparks(r.x, r.midY, r.z, Math.round(12 * big), 11, 0.55, mixRgb(tint, WHITE, 0.4));
@@ -383,6 +497,7 @@ export class Effects {
   }
 
   private scorch(x: number, z: number, r: number): void {
+    if (this.world.grid.hollow(x, z)) return;
     if (this.scorches.length >= MAX_SCORCH) this.scorches.shift();
     this.scorches.push({ x, z, r, age: 0, seed: Math.random() * 5 });
   }
@@ -429,17 +544,45 @@ export class Effects {
     this.pulse(x, 0.05, z, r * 0.6, r + speed * 0.32, 0.35, DUST, 1.6, 0, false);
   }
 
-  /** Ascuas flotando por la arena: ambiente, más densas con el mini-jefe. */
+  /** El aire de cada distrito: ascuas, llovizna, polvo, pétalos y luciérnagas. */
   private ambient(dt: number): void {
-    this.drift -= dt;
-    if (this.drift > 0) return;
-    this.drift = this.world.robots.boss ? 0.05 : 0.16;
+    const { id } = this.world.sectors.current;
+    this.drift = Math.max(this.drift - dt, -0.05);
+    while (this.drift <= 0) {
+      this.drift += AIR[id] / this.detail;
+      this.mote(id);
+      if (this.world.robots.boss && chance(0.5)) this.ember();
+    }
+  }
+
+  private ember(): void {
+    this.floating(Puff.Glow, rand(0.2, 1.5), [rand(-0.4, 0.4), rand(0.4, 1.1), rand(-0.4, 0.4)], rand(2.2, 4), rand(0.03, 0.07), EMBERS, EMBER);
+  }
+
+  private mote(id: SectorId): void {
+    switch (id) {
+      case 'neon':
+        this.floating(Puff.Spark, rand(5, 9), [-1.6, -17, 0.6], 0.5, 0.013, DRIZZLE, DRIZZLE);
+        break;
+      case 'helipuerto':
+        this.floating(Puff.Glow, rand(0.2, 3), [rand(-7, -4), rand(-0.3, 0.3), rand(0.4, 1.4)], rand(1.2, 2), rand(0.018, 0.04), WINDBLOWN, WINDBLOWN);
+        break;
+      case 'muelles':
+        this.floating(Puff.Glow, rand(0.4, 3), [rand(-0.5, 0.2), rand(-0.1, 0.2), rand(-0.3, 0.3)], rand(3, 5), rand(0.02, 0.05), DUSTY, DUSTY);
+        break;
+      case 'jardin':
+        if (chance(0.55)) this.floating(Puff.Bit, rand(2.4, 4.5), [rand(-1.2, -0.3), rand(-0.9, -0.5), rand(-0.3, 0.5)], rand(3, 4.4), rand(0.045, 0.08), PETAL, PETAL);
+        else this.floating(Puff.Glow, rand(0.4, 1.8), [rand(-0.5, 0.5), rand(-0.1, 0.3), rand(-0.5, 0.5)], rand(2, 3.6), rand(0.05, 0.09), FIREFLY, FIREFLY);
+        break;
+      default:
+        this.ember();
+    }
+  }
+
+  /** Mota suelta por la zona visible alrededor del jugador. */
+  private floating(kind: Puff, y: number, [vx, vy, vz]: RGB, life: number, size: number, color: RGB, colorEnd: RGB): void {
     const p = this.world.player;
-    this.particles.emit({
-      kind: Puff.Glow, x: p.x + rand(-11, 11), y: rand(0.2, 1.5), z: p.z + rand(-9, 9),
-      vx: rand(-0.4, 0.4), vy: rand(0.4, 1.1), vz: rand(-0.4, 0.4),
-      life: rand(2.2, 4), size: rand(0.03, 0.07), sizeEnd: 0.01, color: rgb(0xff8a3a, 1.5), colorEnd: EMBER, drag: 0.1,
-    });
+    this.particles.emit({ kind, x: p.x + rand(-13, 13), y, z: p.z + rand(-12, 9), vx, vy, vz, life, size, sizeEnd: kind === Puff.Glow ? 0.01 : size, color, colorEnd, drag: 0.05 });
   }
 
   // --------------------------------------------------------------- por frame

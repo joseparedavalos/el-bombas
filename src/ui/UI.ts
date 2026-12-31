@@ -1,16 +1,19 @@
 import { POWERS } from '../entities/PowerUp';
+import { Tile } from '../game/level';
+import type { SectorId } from '../game/level';
 import type { Best } from '../game/storage';
 import type { World } from '../game/World';
 import type { Stage } from '../gfx/Stage';
 import type { Device, InputManager } from '../input/InputManager';
 import { Banner } from './Banner';
 import { Coach } from './Coach';
-import { button, h, num, setText } from './dom';
+import { button, css, h, num, setText } from './dom';
 import { FloatingTexts } from './FloatingTexts';
 import { guide } from './guide';
 import { Hud } from './Hud';
 import { icon } from './icons';
 import type { IconName } from './icons';
+import { Intro } from './Intro';
 import { logo } from './logo';
 
 export type Screen = 'menu' | 'play' | 'pause' | 'over';
@@ -35,13 +38,16 @@ export interface Actions {
 
 export type Option = 'sound' | 'music' | 'shake';
 
-const TIPS: Record<number, string> = {
-  1: 'Drones: rápidos pero frágiles',
-  2: 'Kamikazes: hazlos estallar entre los suyos',
-  4: 'Francotiradores: esquiva cuando el láser quede fijo',
-  5: 'Blindados: pega las bombas o ataca por la espalda',
-  7: 'Élites dorados: siempre sueltan una mejora',
+/** Lo que conviene saber al llegar a cada distrito. */
+const PLACES: Record<SectorId, string> = {
+  plaza: 'Limpia cada distrito para tender el siguiente puente',
+  neon: 'Cúbrete tras los coches y los quioscos',
+  helipuerto: 'Sin barandillas: empuja a los robots al vacío',
+  fundicion: 'Tíralos a la lava. Los canales se cruzan con DASH',
+  muelles: 'Contenedores por todas partes: vigila las esquinas',
+  jardin: 'El estanque se cruza con DASH',
 };
+const TIPS: Record<number, string> = { 8: 'Élites dorados: siempre sueltan una mejora' };
 const BOSS_TIPS: Record<string, string> = {
   COLOSO: 'Haz que embista contra un muro',
   HIDRA: 'No te quedes quieto: sus morteros te siguen',
@@ -54,6 +60,7 @@ export class UI {
   readonly hud: Hud;
   private readonly texts: FloatingTexts;
   private readonly banner = new Banner();
+  private readonly intro = new Intro();
   private readonly coach: Coach;
   private hudTop = 10;
   private readonly menu: HTMLElement;
@@ -129,7 +136,7 @@ export class UI {
       ),
     );
 
-    this.play = h('div', 'play', this.texts.root, this.hud.root, this.banner.root, this.coach.root, input.touch.root);
+    this.play = h('div', 'play', this.texts.root, this.hud.root, this.intro.root, this.banner.root, this.coach.root, input.touch.root);
     root.append(this.play, this.menu, this.pause, this.over);
     this.setDevice(input.device);
     this.subscribe();
@@ -220,6 +227,7 @@ export class UI {
     this.hud.reset();
     this.texts.clear();
     this.banner.clear();
+    this.intro.clear();
     this.coach.hide();
   }
 
@@ -243,6 +251,8 @@ export class UI {
     this.texts.update(dt);
     this.hud.update(real);
     this.banner.update(real);
+    this.intro.update(real);
+    this.play.classList.toggle('busy', this.banner.visible);
     this.coach.update(real);
     if (this.input.device === 'touch') this.input.touch.render(this.world);
   }
@@ -258,6 +268,11 @@ export class UI {
 
     on('score:add', ({ points, x, z, source }) => {
       if (source === 'robot') texts.spawn(`+${num(points)}`, 'points', x, 1.2, z, 0.9 + Math.min(0.6, points / 4000));
+      else if (source === 'fall') {
+        const { grid, sectors } = this.world;
+        const where = grid.tile(x, z) !== Tile.Liquid ? '¡AL VACÍO!' : sectors.current.id === 'jardin' ? '¡AL AGUA!' : '¡A LA LAVA!';
+        texts.spawn(`${where} +${num(points)}`, 'overload', x, 1.2, z, 0.85);
+      }
       else if (source === 'chain') texts.chainBonus(points);
     });
     on('chain:step', ({ count, x, z }) => texts.chainStep(count, x, z));
@@ -273,6 +288,8 @@ export class UI {
       this.hud.denied();
       texts.spawn('SIN BOMBAS', 'info', player.x, 2.1, player.z, 0.8);
     });
+    on('bomb:lost', ({ bomb: b }) => texts.spawn('PERDIDA', 'info', b.x, 0.8, b.z, 0.8));
+    on('robot:spawn', ({ robot }) => this.intro.meet(robot.kind));
     on('robot:hit', ({ robot, blocked }) => {
       if (!blocked || this.world.time - this.lastBlocked < 0.5) return;
       this.lastBlocked = this.world.time;
@@ -288,11 +305,13 @@ export class UI {
     on('player:hurt', ({ amount, x, z }) => texts.spawn(`-${Math.round(amount)}`, 'bad', x, 2.2, z, 1.1));
     on('player:shield', ({ x, z }) => texts.spawn('¡ESCUDO ROTO!', 'power', x, 2.2, z).el.style.setProperty('--tint', '#2ff0ff'));
 
+    on('sector:enter', ({ sector: s }) => banner.show(s.name, PLACES[s.id], 'place', 2.3, css(s.color)));
     on('wave:start', ({ wave, boss }) => {
       if (!boss) banner.show(`OLEADA ${wave}`, TIPS[wave] ?? '', 'wave', TIPS[wave] ? 2.8 : 1.7);
     });
     on('boss:spawn', ({ name }) => banner.show(name, BOSS_TIPS[name] ?? '', 'boss', 3));
-    on('boss:kill', ({ name }) => banner.show(`${name} DESTRUIDO`, '', 'clear', 2.2));
+    on('boss:kill', ({ name }) => banner.show(`${name} ${name.endsWith('A') ? 'DESTRUIDA' : 'DESTRUIDO'}`, '', 'clear', 2.2));
+    on('wave:clear', () => this.intro.hush());
     on('wave:clear', ({ bonus }) => banner.show('¡OLEADA SUPERADA!', `+${num(bonus)} puntos`, 'clear', 1.9));
   }
 }

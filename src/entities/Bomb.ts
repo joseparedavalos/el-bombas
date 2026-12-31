@@ -4,7 +4,8 @@ import { bombGeometry } from '../gfx/models/props';
 import { SurfaceMaterial } from '../gfx/materials';
 import type { Robot } from './robots/Robot';
 
-export const enum BombState { Flying, Armed, Dead }
+/** `Lost`: cayendo al abismo, ya no estalla. */
+export const enum BombState { Flying, Armed, Lost, Dead }
 
 let normal: BufferGeometry | null = null;
 let mega: BufferGeometry | null = null;
@@ -45,6 +46,8 @@ export class Bomb {
   offY = 0;
   /** Celda del sólido sobre el que descansa, o -1. */
   cell = -1;
+  /** Velocidad de caída al abismo. */
+  sinking = 0;
 
   // --- detonación
   triggerAt = -1;

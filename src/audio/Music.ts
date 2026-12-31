@@ -1,3 +1,4 @@
+import type { SectorId } from '../game/level';
 import { rand } from '../game/math';
 import type { AudioEngine } from './AudioEngine';
 
@@ -27,12 +28,32 @@ const BASS = [0, -1, 0, 12, -1, 0, -1, 0, 0, -1, 12, 0, -1, 0, 10, 7];
 const BASS_FURY = [0, 0, 12, 0, 1, 0, 12, 0, 0, 0, 12, 0, 1, 0, 3, 1];
 const ARP = [0, 2, 1, 3, 2, 0, 3, 1, 0, 2, 1, 3, 2, 3, 1, 2];
 
+/** Acento de cada distrito: tono, timbre y dibujo del arpegio (-1 = silencio). */
+interface Accent {
+  readonly key: number;
+  readonly wave: OscillatorType;
+  readonly arp: readonly number[];
+  /** Golpes de yunque a contratiempo. */
+  readonly clang?: boolean;
+}
+const ACCENTS: Record<SectorId, Accent> = {
+  plaza: { key: 0, wave: 'square', arp: ARP },
+  neon: { key: 3, wave: 'square', arp: [0, 1, 2, 3, 0, 1, 2, 3, 1, 2, 3, 0, 1, 2, 3, 2] },
+  helipuerto: { key: 5, wave: 'triangle', arp: [0, -1, 2, -1, 3, -1, 1, -1, 2, -1, 3, -1, 0, -1, 2, 3] },
+  fundicion: { key: 1, wave: 'sawtooth', arp: [0, 0, -1, 1, 0, -1, 0, 2, 0, 0, -1, 1, 3, -1, 2, 1], clang: true },
+  muelles: { key: -2, wave: 'square', arp: [0, -1, -1, 2, -1, -1, 3, -1, 1, -1, -1, 2, -1, 3, -1, 2] },
+  jardin: { key: 7, wave: 'sine', arp: [3, 2, 1, 0, 3, 1, 2, 0, 3, 2, 1, 2, 3, 0, 2, 1] },
+};
+
 /**
  * Banda sonora generativa: un secuenciador de 16 pasos que programa notas unas
  * décimas por delante del reloj de audio y añade o quita capas según la acción.
  */
 export class Music {
   level: MusicLevel = 0;
+  /** Distrito en el que se está; el cambio de tono espera al siguiente compás. */
+  place: SectorId = 'plaza';
+  private accent = ACCENTS.plaza;
   private playing = false;
   private step = 0;
   private next = 0;
@@ -110,7 +131,10 @@ export class Music {
     const { a, level } = this;
     const s = step % 16;
     const bar = Math.floor(step / 16);
-    const { root, chord } = (level === 3 ? FURY : CALM)[bar]!;
+    if (s === 0) this.accent = level === 0 ? ACCENTS.plaza : ACCENTS[this.place];
+    const { key, wave, arp, clang } = this.accent;
+    const { chord } = (level === 3 ? FURY : CALM)[bar]!;
+    const root = (level === 3 ? FURY : CALM)[bar]!.root + key;
     const bus = this.bus!;
     const swell = 0.5 + 0.5 * Math.sin((step / 128) * Math.PI * 2);
 
@@ -128,6 +152,7 @@ export class Music {
         a.noise(bus, { filter: 'bandpass', f: 1900, q: 0.7, at, dur: 0.17, gain: 0.62 });
         a.tone(bus, { type: 'triangle', f: 210, to: 140, at, dur: 0.1, gain: 0.4 });
       }
+      if (clang && (s === 6 || s === 14)) a.metal(bus, s === 6 ? 520 : 690, 0.13, 0.2, at);
       if (bar % 4 === 3 && s > 11) a.noise(bus, { filter: 'bandpass', f: 1200 + s * 160, q: 1, at, dur: 0.06, gain: 0.32 });
     }
     if (level >= 1) {
@@ -146,14 +171,15 @@ export class Music {
     }
 
     // Arpegio con eco.
-    if (level !== 1 ? true : s % 2 === 0) {
-      const c = chord[ARP[s]! % chord.length]!;
+    const pick = arp[s]!;
+    if (pick >= 0 && (level !== 1 || s % 2 === 0)) {
+      const c = chord[pick % chord.length]!;
       const f = midi(root + 36 + c);
       const gain = level === 0 ? 0.1 : level === 3 ? 0.12 : 0.085;
       if (level > 0 || s % 2 === 0) {
         const out = this.filtered(900 + swell * 2400, 2, this.pump);
         out.connect(this.echo);
-        a.tone(out, { type: level === 0 ? 'triangle' : 'square', f, at, dur: STEP * (level === 0 ? 3 : 1.3), gain: level === 0 ? 0.3 : gain });
+        a.tone(out, { type: level === 0 ? 'triangle' : wave, f, at, dur: STEP * (level === 0 ? 3 : 1.3), gain: level === 0 ? 0.3 : gain });
       }
     }
 

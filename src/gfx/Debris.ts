@@ -1,6 +1,6 @@
 import { Color, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
 import type { Scene } from 'three';
-import { ARENA } from '../game/config';
+import type { MapGrid } from '../game/MapGrid';
 import { rand } from '../game/math';
 import type { RGB } from './batches';
 import { Kit } from './Kit';
@@ -19,7 +19,7 @@ interface Chunk {
   life: number;
 }
 
-/** Restos metálicos: caen, rebotan y ruedan. Un solo InstancedMesh para todos. */
+/** Restos metálicos: caen, rebotan, ruedan y se pierden por los bordes. Un solo InstancedMesh para todos. */
 export class Debris {
   private readonly mesh: InstancedMesh;
   private readonly chunks: Chunk[] = [];
@@ -30,7 +30,7 @@ export class Debris {
   private readonly s = new Vector3();
   private readonly c = new Color();
 
-  constructor(scene: Scene) {
+  constructor(scene: Scene, private readonly grid: MapGrid) {
     const k = new Kit();
     k.box(1, 1, 1, { color: 0xffffff, metal: 0.55, rough: 0.42, bevel: 0 });
     k.box(0.5, 0.3, 1.04, { color: 0xffffff, metal: 0.3, rough: 0.5, glow: 0.9, bevel: 0 });
@@ -79,20 +79,12 @@ export class Debris {
       c.vel.y -= GRAVITY * dt;
       c.pos.addScaledVector(c.vel, dt);
       const floor = c.size.y * 0.5;
-      if (c.pos.y < floor && c.vel.y < 0) {
+      if (c.pos.y < floor && c.vel.y < 0 && c.pos.y > -0.6 && !this.grid.hollow(c.pos.x, c.pos.z)) {
         c.pos.y = floor;
         c.vel.y = c.vel.y < -1.4 ? -c.vel.y * 0.36 : 0;
         c.vel.x *= 0.62;
         c.vel.z *= 0.62;
         c.spin *= 0.55;
-      }
-      if (Math.abs(c.pos.x) > ARENA.halfW - 0.1) {
-        c.pos.x = Math.sign(c.pos.x) * (ARENA.halfW - 0.1);
-        c.vel.x *= -0.5;
-      }
-      if (Math.abs(c.pos.z) > ARENA.halfD - 0.1) {
-        c.pos.z = Math.sign(c.pos.z) * (ARENA.halfD - 0.1);
-        c.vel.z *= -0.5;
       }
       if (c.spin > 0.2) c.rot.premultiply(this.q.setFromAxisAngle(c.axis, c.spin * dt));
       const shrink = c.life <= 0 ? 0 : Math.min(1, c.life * 3.2);

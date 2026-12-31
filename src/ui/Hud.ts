@@ -3,13 +3,13 @@ import { clamp, clamp01, damp } from '../game/math';
 import type { World } from '../game/World';
 import type { Stage } from '../gfx/Stage';
 import type { Boss } from '../entities/robots/Boss';
-import { button, h, num, setText } from './dom';
+import { button, css, h, num, setText } from './dom';
 import { icon } from './icons';
+import { Minimap } from './Minimap';
 
 const ARROWS = 10;
-const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
 
-/** Marcador en partida: vida, escudo, bombas, oleada, puntos, combo, jefe y flechas de aviso. */
+/** Marcador en partida: vida, escudo, bombas, plano, oleada, puntos, combo, destino, jefe y flechas de aviso. */
 export class Hud {
   readonly root: HTMLElement;
   readonly soundButton: HTMLButtonElement;
@@ -35,6 +35,12 @@ export class Hud {
   private readonly alert: HTMLElement;
   private readonly alertText = h('b');
   private readonly arrows: HTMLElement[] = [];
+  private readonly map: Minimap;
+  /** Durante el viaje: hacia dónde, a qué distrito y cuánto falta. */
+  private readonly goal: HTMLElement;
+  private readonly goalArrow = icon('arrow');
+  private readonly goalName = h('b');
+  private readonly goalLeft = h('span');
 
   private shownScore = 0;
   private lag = 1;
@@ -50,6 +56,8 @@ export class Hud {
     this.combo = h('div', 'combo', this.comboText, h('div', 'timer', this.comboBar));
     this.boss = h('div', 'boss', h('div', 'name', icon('warn'), this.bossName), h('div', 'bar', this.bossLag, this.bossFill));
     this.alert = h('div', 'alert', icon('warn'), this.alertText);
+    this.map = new Minimap(world);
+    this.goal = h('div', 'goal', this.goalArrow, h('div', '', this.goalName, this.goalLeft));
     const arrowLayer = h('div', 'arrows');
     for (let i = 0; i < ARROWS; i++) {
       const a = h('div', 'arrow', icon('arrow'));
@@ -57,11 +65,11 @@ export class Hud {
       arrowLayer.append(a);
     }
     this.top = h('div', 'top',
-      h('div', 'status', this.life, h('div', 'gear', this.shields, this.ammo)),
+      h('div', 'status', this.life, h('div', 'gear', this.shields, this.ammo), this.map.root),
       h('div', 'center', this.wave, this.score, this.combo),
       h('div', 'buttons', this.left, this.soundButton, button('round', 'Pausa', onPause, icon('pause'))),
     );
-    this.root = h('div', 'hud', arrowLayer, this.top, this.boss, this.alert);
+    this.root = h('div', 'hud', arrowLayer, this.top, this.boss, this.goal, this.alert);
     for (let i = 0; i < MAX_SHIELD; i++) this.shields.append(icon('shield', 'icon off'));
   }
 
@@ -116,21 +124,41 @@ export class Hud {
     }
     this.shownMultiplier = s.multiplier;
 
+    this.map.update(dt);
     this.updateBoss(robots.boss, dt);
+    this.updateGoal();
     this.updateAlert();
     this.updateArrows();
   }
 
   private updateBoss(b: Boss | null, dt: number): void {
     this.boss.classList.toggle('on', b !== null);
+    this.root.classList.toggle('with-boss', b !== null);
     if (!b) return;
     const frac = clamp01(b.hp / b.maxHp);
     if (b.spawnIn > 0) this.bossFrac = 1;
     this.bossFrac = damp(this.bossFrac, frac, 3, dt);
     setText(this.bossName, b.title);
-    this.boss.style.setProperty('--tint', hex(ROBOTS[b.kind].color));
+    this.boss.style.setProperty('--tint', css(ROBOTS[b.kind].color));
     this.bossFill.style.transform = `scaleX(${(b.spawnIn > 0 ? 1 - b.spawnIn / 2.1 : frac).toFixed(3)})`;
     this.bossLag.style.transform = `scaleX(${this.bossFrac.toFixed(3)})`;
+  }
+
+  private updateGoal(): void {
+    const { sectors, player: p } = this.world;
+    const on = sectors.guiding && !sectors.arrived;
+    if (on !== this.goal.classList.contains('on')) {
+      if (on) replay(this.goal, 'on');
+      else this.goal.classList.remove('on');
+    }
+    if (!on) return;
+    const { target, distance, ahead } = sectors;
+    this.goal.style.setProperty('--tint', css(target.color));
+    setText(this.goalName, target.name);
+    setText(this.goalLeft, distance < 0 ? 'Tendiendo el puente…' : `a ${Math.max(5, Math.round(distance / 5) * 5)} m`);
+    // La cámara mira al norte: arriba en pantalla es −Z.
+    this.goalArrow.style.transform = `rotate(${Math.atan2(ahead.x - p.x, p.z - ahead.z).toFixed(2)}rad)`;
+    this.goalArrow.style.opacity = distance < 0 ? '.35' : '1';
   }
 
   /** Aviso sobre el protagonista cuando está dentro de su propia explosión. */
@@ -161,7 +189,7 @@ export class Hud {
       const el = this.arrows[i++]!;
       const near = clamp01(1.25 - Math.hypot(s.x - x, s.y - y) / 420);
       el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${a.toFixed(3)}rad) scale(${(r.boss ? 1.6 : 0.75 + near * 0.35).toFixed(2)})`;
-      el.style.color = hex(ROBOTS[r.kind].color);
+      el.style.color = css(ROBOTS[r.kind].color);
       el.classList.add('on');
     }
     for (; i < ARROWS; i++) this.arrows[i]!.classList.remove('on');

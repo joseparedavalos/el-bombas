@@ -12,17 +12,20 @@ import type { DrawList } from './DrawList';
 import type { Effects } from './Effects';
 import { acquireRobotModel, releaseRobotModel } from './models/robots';
 import type { RobotModel } from './models/robots';
+import type { Scenery } from './scenery/Scenery';
 import type { Stage } from './Stage';
 
 const WHITE: RGB = [1, 1, 1];
 const TIMEOUT = 8000;
+/** Suficientes oleadas superadas para que todos los puentes estén tendidos. */
+const ALL_OPEN = 12;
 
 /**
  * Dibuja una vez, tras la pantalla de carga, un ejemplar de todo lo que puede
  * aparecer. Así los shaders y las geometrías ya están en la GPU y la primera
  * explosión no provoca un tirón.
  */
-export const warmUp = async (stage: Stage, world: World, effects: Effects, draw: DrawList): Promise<void> => {
+export const warmUp = async (stage: Stage, world: World, scenery: Scenery, effects: Effects, draw: DrawList): Promise<void> => {
   const show = new Group();
   const models: RobotModel[] = [];
   const add = (o: Object3D, i: number): void => {
@@ -46,7 +49,8 @@ export const warmUp = async (stage: Stage, world: World, effects: Effects, draw:
   });
   stage.scene.add(show);
 
-  world.reset(true);
+  world.reset(true, ALL_OPEN);
+  scenery.update(0);
   for (const kind of Object.keys(POWERS) as PowerKind[]) world.powers.spawn(kind, 0, 0);
   stage.rig.mode = 'follow';
   stage.rig.update(0.016, { x: 0, z: 0 }, 0, 0);
@@ -57,6 +61,7 @@ export const warmUp = async (stage: Stage, world: World, effects: Effects, draw:
   draw.begin();
   world.draw(draw);
   draw.markers.ring(Mark.Wave, 0, 0, 2, WHITE, 0.1);
+  draw.markers.arrow(Mark.Guide, 0, 0, 0, 1, 1, WHITE, 0.1);
   draw.beams.line(Beam.Laser, 0, 1, 0, 1, 1, 1, 0.1, WHITE, 0.1);
   draw.glows.add(0, 1, 0, 1, WHITE, 0.1);
   draw.bars.add(0, 2, 0, 0.5, 1, 1, WHITE, 0.1);
@@ -68,11 +73,19 @@ export const warmUp = async (stage: Stage, world: World, effects: Effects, draw:
   effects.ghosts.spawn(0, 0, 0);
   effects.update(0.001, 0.001);
 
+  // También lo que queda fuera de cámara: si no, cada distrito daría un tirón al asomar.
+  const culled: Object3D[] = [];
+  stage.scene.traverse((o) => {
+    if (o.frustumCulled) culled.push(o);
+    o.frustumCulled = false;
+  });
+
   await Promise.race([
     stage.post.precompile(stage.scene, stage.rig.camera).catch(() => {}),
     new Promise((done) => setTimeout(done, TIMEOUT)),
   ]);
   stage.render();
+  for (const o of culled) o.frustumCulled = true;
 
   stage.scene.remove(show);
   for (const m of models) releaseRobotModel(m);

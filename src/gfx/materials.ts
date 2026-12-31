@@ -1,4 +1,4 @@
-import { Color, MeshStandardMaterial, Vector4 } from 'three';
+import { Color, MeshBasicMaterial, MeshStandardMaterial, Vector4 } from 'three';
 import type { WebGLProgramParametersWithUniforms } from 'three';
 
 /**
@@ -66,9 +66,19 @@ export class SurfaceMaterial extends MeshStandardMaterial {
         float ebRim = 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) );
         totalEmissiveRadiance += uRim.rgb * ( ebRim * ebRim * ebRim * uRim.w );
         totalEmissiveRadiance = mix( totalEmissiveRadiance, uFlash.rgb, uFlash.w );
-        diffuseColor.rgb *= 1.0 - uFlash.w;`,
+        diffuseColor.rgb *= 1.0 - uFlash.w;
+        #ifndef OPAQUE
+          // Camuflaje: del cuerpo solo queda el contorno.
+          diffuseColor.a = mix( diffuseColor.a, 1.0, ebRim * ebRim * 0.55 );
+        #endif`,
       );
   };
 
   override customProgramCacheKey = (): string => 'eb-surface';
 }
+
+/**
+ * Para mallas que solo existen para dar sombra: siluetas simples que ahorran
+ * dibujar dos veces los modelos detallados. En pantalla no dejan rastro.
+ */
+export const shadowOnly = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });

@@ -1,4 +1,4 @@
-import { damp, headingOf, rand, TAU } from '../../game/math';
+import { clamp, damp, headingOf, rand, TAU } from '../../game/math';
 import type { World } from '../../game/World';
 import { rgb } from '../../gfx/color';
 import type { DrawList } from '../../gfx/DrawList';
@@ -8,7 +8,10 @@ type State = 'drift' | 'spin' | 'spiral' | 'bombard';
 
 const ROSE = rgb(0xff3d8b);
 
-/** NODRIZA: flota sobre la arena, escupe espirales, bombardea su estela y suelta enjambres. */
+/** Margen con el borde del distrito: siempre queda suelo debajo al que lanzar bombas. */
+const MARGIN = 2.6;
+
+/** NODRIZA: flota sobre el distrito, escupe espirales, bombardea su estela y suelta enjambres. */
 export class Mothership extends Boss {
   protected override readonly heavy = false;
   protected override readonly flying = true;
@@ -36,11 +39,12 @@ export class Mothership extends Boss {
     this.swarm -= dt;
     this.tick -= dt;
 
-    // Órbita lenta alrededor del jugador, sin salirse de la arena.
+    // Órbita lenta alrededor del jugador, sin salirse del distrito.
     this.orbit += dt * (rage ? 0.62 : 0.45);
     const r = 5.2;
-    const tx = Math.max(-11, Math.min(11, p.x + Math.sin(this.orbit) * r));
-    const tz = Math.max(-9.5, Math.min(9.5, p.z + Math.cos(this.orbit) * r));
+    const { x0, x1, z0, z1 } = this.world.sectors.target;
+    const tx = clamp(p.x + Math.sin(this.orbit) * r, x0 + MARGIN, x1 - MARGIN);
+    const tz = clamp(p.z + Math.cos(this.orbit) * r, z0 + MARGIN, z1 - MARGIN);
     const dx = tx - this.x;
     const dz = tz - this.z;
     const l = Math.hypot(dx, dz) || 1;

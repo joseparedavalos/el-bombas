@@ -17,6 +17,8 @@ export interface HazardSpec {
   owner: Robot;
   /** Boca desde la que sale el proyectil de mortero, si lo hay. */
   shell?: { x: number; y: number; z: number };
+  /** Golpe cuerpo a cuerpo: hace daño sin explosión. */
+  quiet?: boolean;
 }
 
 interface Hazard extends HazardSpec {
@@ -38,6 +40,8 @@ export class HazardSystem {
   }
 
   add(spec: HazardSpec): void {
+    // Un mortero que caería al abismo ni se dispara.
+    if (spec.shell && this.world.grid.hollow(spec.x, spec.z)) return;
     this.list.push({ ...spec, t: 0, fade: 0 });
   }
 
@@ -57,13 +61,18 @@ export class HazardSystem {
         if (h.fade <= 0) this.list.splice(i, 1);
         continue;
       }
-      if (!h.owner.alive) {
+      if (!h.owner.active) {
         h.fade = FADE;
         continue;
       }
       h.t += dt;
       if (h.t < h.time) continue;
       this.list.splice(i, 1);
+      if (h.quiet) {
+        const p = this.world.player;
+        if (Math.hypot(p.x - h.x, p.z - h.z) <= h.radius) p.hurt(h.damage, h.x, h.z);
+        continue;
+      }
       this.world.bombs.blast({
         kind: 'boss', x: h.x, y: 0.4, z: h.z, radius: h.radius, damage: 0, depth: 0, chain: 0,
         host: null, hostDamage: 0, stacked: 1, playerDamage: h.damage, color: h.color,

@@ -31,6 +31,9 @@ export const button = (cls: string, label: string, onPress: () => void, ...child
   return b;
 };
 
+/** 0xff7a1a → #ff7a1a */
+export const css = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
+
 /** Escribe texto solo si cambió: evita recalcular estilos sin motivo. */
 export const setText = (el: HTMLElement, text: string): void => {
   if (el.textContent !== text) el.textContent = text;

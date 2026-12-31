@@ -1,20 +1,27 @@
-import type { MinionKind, RobotKind } from '../game/config';
-import { ARENA, WAVES } from '../game/config';
-import { clamp, rand } from '../game/math';
+import type { BossKind, MinionKind } from '../game/config';
+import { WAVES } from '../game/config';
+import { rand } from '../game/math';
 import type { World } from '../game/World';
 import type { DrawList } from '../gfx/DrawList';
 import type { Boss } from '../entities/robots/Boss';
 import { Colossus } from '../entities/robots/Colossus';
+import { Cyborg } from '../entities/robots/Cyborg';
 import { Drone } from '../entities/robots/Drone';
+import { Ghost } from '../entities/robots/Ghost';
+import { Hound } from '../entities/robots/Hound';
 import { Hydra } from '../entities/robots/Hydra';
 import { Kamikaze } from '../entities/robots/Kamikaze';
+import { Medic } from '../entities/robots/Medic';
 import { Mothership } from '../entities/robots/Mothership';
 import type { Robot } from '../entities/robots/Robot';
 import { Sniper } from '../entities/robots/Sniper';
+import { Spider } from '../entities/robots/Spider';
 import { Tank } from '../entities/robots/Tank';
+import { Turret } from '../entities/robots/Turret';
 
 const MINIONS: Record<MinionKind, new (w: World, x: number, z: number, elite: boolean, hp: number) => Robot> = {
   drone: Drone, kamikaze: Kamikaze, sniper: Sniper, tank: Tank,
+  hound: Hound, spider: Spider, cyborg: Cyborg, medic: Medic, ghost: Ghost, turret: Turret,
 };
 
 /** Censo de robots: creación, separación entre cuerpos y limpieza. */
@@ -45,14 +52,13 @@ export class RobotSystem {
   }
 
   spawn(kind: MinionKind, x: number, z: number, elite: boolean): Robot {
-    const p = { x: clamp(x, -ARENA.halfW + 1, ARENA.halfW - 1), z: clamp(z, -ARENA.halfD + 1, ARENA.halfD - 1) };
-    if (kind !== 'drone') this.world.grid.resolve(p, 0.7);
+    const p = this.world.grid.ground({ x, z }, 0.7);
     const r = new MINIONS[kind](this.world, p.x, p.z, elite, this.hpScale);
     this.list.push(r);
     return r;
   }
 
-  spawnBoss(kind: Exclude<RobotKind, MinionKind>, x: number, z: number, hpScale: number): void {
+  spawnBoss(kind: BossKind, x: number, z: number, hpScale: number): void {
     const Type = kind === 'colossus' ? Colossus : kind === 'hydra' ? Hydra : Mothership;
     const b = new Type(this.world, x, z, hpScale);
     this.boss = b;

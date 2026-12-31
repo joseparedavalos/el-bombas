@@ -1,17 +1,23 @@
 import { Group, Mesh, ShaderMaterial, Vector3 } from 'three';
 import type { BufferGeometry, IUniform, Object3D } from 'three';
-import { ELITE, PAL, ROBOTS } from '../../game/config';
+import { ELITE, PAL, ROBOTS, isBossKind } from '../../game/config';
 import type { RobotKind } from '../../game/config';
 import { Kit } from '../Kit';
 import type { V3 } from '../Kit';
 import { premultiplied } from '../batches';
 import { rgb } from '../color';
 import { SurfaceMaterial } from '../materials';
+import {
+  cyborgLeg, cyborgTorso, ghostArm, ghostHull, houndFront, houndHull, houndRear, houndTail, medicHull, medicRing,
+  spiderHull, spiderLegsA, spiderLegsB, turretBase, turretHead,
+} from './cyber';
+import { ROBOT_SHADES, castShade, sewShade } from './shades';
 
 type Draw = (k: Kit) => void;
 
 export type PartName =
-  | 'hull' | 'torso' | 'legL' | 'legR' | 'armL' | 'armR' | 'turret' | 'ring' | 'leg0' | 'leg1' | 'leg2' | 'leg3';
+  | 'hull' | 'torso' | 'legL' | 'legR' | 'armL' | 'armR' | 'turret' | 'ring' | 'leg0' | 'leg1' | 'leg2' | 'leg3'
+  | 'front' | 'rear' | 'tail' | 'legA' | 'legB';
 
 export interface RobotModel {
   readonly kind: RobotKind;
@@ -35,6 +41,8 @@ const geo = (key: string, draw: Draw, ao?: V3): BufferGeometry => {
     const k = new Kit();
     draw(k);
     g = k.build(ao);
+    const shade = ROBOT_SHADES[key];
+    if (shade) sewShade(g, shade);
     cache.set(key, g);
   }
   return g;
@@ -308,7 +316,8 @@ const makeShield = (): ShieldMesh => {
 
 /** Ajuste de tamaño para que cada silueta pese lo mismo vista desde arriba. */
 const MODEL_SCALE: Record<RobotKind, number> = {
-  drone: 1, kamikaze: 1.08, sniper: 1.24, tank: 1, colossus: 1, hydra: 1.2, mothership: 1,
+  drone: 1, kamikaze: 1.08, sniper: 1.24, tank: 1, hound: 1.18, spider: 1.05, cyborg: 1.14, medic: 1.15, ghost: 1.14,
+  turret: 1.1, colossus: 1, hydra: 1.2, mothership: 1,
 };
 
 const build = (kind: RobotKind): RobotModel => {
@@ -326,7 +335,9 @@ const build = (kind: RobotKind): RobotModel => {
     const m = new Mesh(geo(key, draw, ao), mat);
     m.position.set(...at);
     if (mirrored) m.scale.x = -1;
-    m.castShadow = true;
+    // Los jefes salen de uno en uno: su sombra es la del modelo completo.
+    if (key in ROBOT_SHADES) castShade(m);
+    else m.castShadow = isBossKind(kind);
     parent.add(m);
     parts[name] = m;
     return m;
@@ -351,6 +362,37 @@ const build = (kind: RobotKind): RobotModel => {
       add('torso', 'tankTorso', tankTorso, [0, 0.72, 0]);
       shield = makeShield();
       frame.add(shield);
+      break;
+    case 'hound':
+      add('hull', 'houndHull', houndHull, [0, 0.62, 0]);
+      add('front', 'houndFront', houndFront, [0, 0.62, 0.27]);
+      add('rear', 'houndRear', houndRear, [0, 0.62, -0.42]);
+      add('tail', 'houndTail', houndTail, [0, 0.76, -0.58]);
+      break;
+    case 'spider':
+      add('hull', 'spiderHull', spiderHull);
+      add('legA', 'spiderLegsA', spiderLegsA, [0, 0, 0], frame, [0, 0.4, 0.4]);
+      add('legB', 'spiderLegsB', spiderLegsB, [0, 0, 0], frame, [0, 0.4, 0.4]);
+      break;
+    case 'cyborg':
+      add('torso', 'cyborgTorso', cyborgTorso, [0, 0.98, 0]);
+      add('legL', 'cyborgLeg', cyborgLeg, [0.13, 0.94, 0], frame, [-0.95, -0.2, 0.4]);
+      add('legR', 'cyborgLeg', cyborgLeg, [-0.13, 0.94, 0], frame, [-0.95, -0.2, 0.4], true);
+      break;
+    case 'medic':
+      add('hull', 'medicHull', medicHull);
+      add('ring', 'medicRing', medicRing, [0, -0.04, 0]);
+      break;
+    case 'ghost':
+      // Siempre en modo transparente: camuflarse no debe compilar nada en plena partida.
+      mat.transparent = true;
+      add('hull', 'ghostHull', ghostHull, [0, 0, 0], body, [0, 0.6, 0.5]);
+      add('armL', 'ghostArm', ghostArm, [0.3, 1.13, 0.02]);
+      add('armR', 'ghostArm', ghostArm, [-0.3, 1.13, 0.02], body, undefined, true);
+      break;
+    case 'turret':
+      add('hull', 'turretBase', turretBase, [0, 0, 0], frame, [0, 0.4, 0.4]);
+      add('turret', 'turretHead', turretHead, [0, 0.98, 0]);
       break;
     case 'colossus':
       add('legL', 'colossusLeg', colossusLeg, [0.62, 0.98, 0], frame, [-1, 0, 0.45]);
@@ -381,6 +423,7 @@ const pool = new Map<RobotKind, RobotModel[]>();
 export const acquireRobotModel = (kind: RobotKind, elite: boolean): RobotModel => {
   const m = pool.get(kind)?.pop() ?? build(kind);
   m.mat.glow = 1;
+  m.mat.opacity = 1;
   m.mat.flash = 0;
   m.mat.setFlashColor(PAL.white, 1.6);
   if (elite) m.mat.setRim(ELITE.color, 2.1);

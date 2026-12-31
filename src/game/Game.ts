@@ -1,16 +1,18 @@
 import { AudioEngine } from '../audio/AudioEngine';
 import { Music } from '../audio/Music';
 import { Sfx } from '../audio/Sfx';
-import { ArenaView } from '../gfx/ArenaView';
 import { fxTime } from '../gfx/batches';
 import { DrawList } from '../gfx/DrawList';
 import { Effects } from '../gfx/Effects';
+import { MOODS } from '../gfx/scenery/mood';
+import { Scenery } from '../gfx/scenery/Scenery';
 import { Stage } from '../gfx/Stage';
 import { makeNoiseTexture } from '../gfx/textures';
 import { warmUp } from '../gfx/warmup';
 import { Autopilot } from '../input/Autopilot';
 import { InputManager } from '../input/InputManager';
 import type { Command } from '../input/InputManager';
+import type { Texture } from 'three';
 import { UI } from '../ui/UI';
 import type { Option } from '../ui/UI';
 import { damp } from './math';
@@ -25,15 +27,14 @@ type Phase = 'menu' | 'play' | 'pause' | 'dying' | 'over';
 const STEP = 1 / 60;
 /** En móvil, las pantallas de 120 Hz se quedan en 60 FPS: misma fluidez, la mitad de calor. */
 const MOBILE_GAP = 10;
-/** Oleadas del escaparate del menú: variadas y sin mini-jefe. */
-const DEMO_WAVE = 4;
+/** Oleada del escaparate del menú: en la avenida, variada y sin mini-jefe. */
+const DEMO_WAVE = 8;
 
 const paint = (): Promise<void> =>
   new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
 
 /** Une todas las piezas y lleva el ciclo de la partida. */
 export class Game {
-  readonly world = new World();
   readonly flow = new TimeFlow();
   readonly audio = new AudioEngine();
   readonly input: InputManager;
@@ -56,22 +57,24 @@ export class Game {
     const stage = new Stage(canvas, mobile);
     progress(0.2);
     await paint();
-    const arena = new ArenaView(stage.highDetail, Math.min(8, stage.renderer.capabilities.getMaxAnisotropy()));
-    stage.scene.add(arena.root);
+    const world = new World();
+    const noise = makeNoiseTexture();
+    const scenery = new Scenery(stage, world.sectors.spans, noise);
+    stage.scene.add(scenery.root);
     progress(0.55);
     await paint();
-    const game = new Game(stage, arena, root);
+    const game = new Game(world, stage, scenery, noise, root);
     progress(0.75);
     await paint();
-    await warmUp(stage, game.world, game.effects, game.draw);
+    await warmUp(stage, game.world, scenery, game.effects, game.draw);
     progress(1);
     game.openMenu();
     return game;
   }
 
-  private constructor(readonly stage: Stage, private readonly arena: ArenaView, root: HTMLElement) {
-    const { world } = this;
-    const noise = makeNoiseTexture();
+  private constructor(
+    readonly world: World, readonly stage: Stage, private readonly scenery: Scenery, noise: Texture, root: HTMLElement,
+  ) {
     this.draw = new DrawList(noise);
     stage.scene.add(world.scene, this.draw.root);
     this.effects = new Effects(world, stage, this.flow, noise);
@@ -139,6 +142,8 @@ export class Game {
     this.phase = 'play';
     this.restartWorld(false, fromWave);
     this.stage.rig.mode = 'follow';
+    // Un plano general de la ciudad que baja en picado hasta El Bombas.
+    this.stage.rig.reveal(this.world.player.x, this.world.player.z - 3);
     this.input.reset();
     this.input.active = true;
     this.music.restart();
@@ -150,6 +155,7 @@ export class Game {
     this.flow.reset();
     this.effects.clear();
     this.world.reset(demo, fromWave);
+    this.stage.setMood(MOODS[this.world.sectors.current.id], 1);
     this.stage.rig.settle();
   }
 
@@ -269,9 +275,11 @@ export class Game {
     effects.draw(draw, dt);
     draw.end();
     effects.update(dt, real);
-    this.arena.alarm = damp(this.arena.alarm, world.robots.boss ? 1 : 0, 2, real);
-    this.arena.update(dt);
+    this.scenery.alarm = damp(this.scenery.alarm, world.robots.boss ? 1 : 0, 2, real);
+    stage.setMood(MOODS[world.sectors.current.id], 1 - Math.exp(-1.6 * real));
+    stage.rig.roam = damp(stage.rig.roam, world.sectors.guiding && !world.sectors.arrived ? 1 : 0, 1.5, real);
     stage.rig.update(paused ? 0 : real, world.player, world.aim.point.x, world.aim.point.z);
+    this.scenery.update(dt);
     ui.update(dt, real);
     stage.render();
   }
@@ -279,6 +287,7 @@ export class Game {
   /** La música sigue a la acción: menú, respiro, combate o mini-jefe. */
   private scoreMusic(): void {
     const { music, world } = this;
+    music.place = world.sectors.current.id;
     if (this.phase === 'menu' || this.phase === 'over' || this.phase === 'dying') music.level = 0;
     else if (this.phase === 'pause') music.level = 1;
     else music.level = world.robots.boss ? 3 : world.waves.resting ? 1 : 2;
