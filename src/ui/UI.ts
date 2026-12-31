@@ -55,6 +55,7 @@ export class UI {
   private readonly texts: FloatingTexts;
   private readonly banner = new Banner();
   private readonly coach: Coach;
+  private hudTop = 10;
   private readonly menu: HTMLElement;
   private readonly pause: HTMLElement;
   private readonly over: HTMLElement;
@@ -201,6 +202,7 @@ export class UI {
     this.root.style.setProperty('--k', k.toFixed(3));
     this.root.classList.toggle('wide', w > hgt);
     this.input.touch.setScale(k);
+    this.hudTop = this.hud.top.offsetTop;
   }
 
   show(screen: Screen): void {
@@ -235,7 +237,8 @@ export class UI {
   /** `real` = tiempo real; `dt` = tiempo de juego (los textos se congelan con el hit-stop). */
   update(dt: number, real: number): void {
     if (this.world.demo) return;
-    this.texts.top = this.world.robots.boss ? 146 : 88;
+    // Bajo el marcador y, si la hay, bajo la barra del mini-jefe.
+    this.texts.top = this.hudTop + (this.world.robots.boss ? 136 : 78);
     this.texts.avoid = this.banner.visible ? this.banner.box : null;
     this.texts.update(dt);
     this.hud.update(real);

@@ -13,6 +13,8 @@ const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
 export class Hud {
   readonly root: HTMLElement;
   readonly soundButton: HTMLButtonElement;
+  /** Fila superior: su posición ya incluye el notch. */
+  readonly top: HTMLElement;
   private readonly hp = h('i', 'fill');
   private readonly hpLag = h('i', 'lag');
   private readonly hpText = h('span', 'value');
@@ -54,16 +56,12 @@ export class Hud {
       this.arrows.push(a);
       arrowLayer.append(a);
     }
-    this.root = h('div', 'hud',
-      arrowLayer,
-      h('div', 'top',
-        h('div', 'status', this.life, h('div', 'gear', this.shields, this.ammo)),
-        h('div', 'center', this.wave, this.score, this.combo),
-        h('div', 'buttons', this.left, this.soundButton, button('round', 'Pausa', onPause, icon('pause'))),
-      ),
-      this.boss,
-      this.alert,
+    this.top = h('div', 'top',
+      h('div', 'status', this.life, h('div', 'gear', this.shields, this.ammo)),
+      h('div', 'center', this.wave, this.score, this.combo),
+      h('div', 'buttons', this.left, this.soundButton, button('round', 'Pausa', onPause, icon('pause'))),
     );
+    this.root = h('div', 'hud', arrowLayer, this.top, this.boss, this.alert);
     for (let i = 0; i < MAX_SHIELD; i++) this.shields.append(icon('shield', 'icon off'));
   }
 
