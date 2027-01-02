@@ -11,7 +11,7 @@ import { mixRgb, rgb } from '../gfx/color';
 import type { DrawList } from '../gfx/DrawList';
 
 export type BlastKind =
-  | 'bomb' | 'mega' | 'hacked' | 'barrel' | 'kamikaze' | 'leech' | 'mine' | 'charge' | 'meteor' | 'bolt' | 'vertebra' | 'boss';
+  | 'bomb' | 'mega' | 'hacked' | 'barrel' | 'kamikaze' | 'leech' | 'mine' | 'charge' | 'meteor' | 'bolt' | 'vertebra' | 'wagon' | 'boss';
 
 /** Explosiones que son cosa del jugador: si le alcanzan, es culpa suya. */
 const OWN: readonly BlastKind[] = ['bomb', 'mega', 'barrel'];
@@ -355,7 +355,7 @@ export class BombSystem {
     // Cualquier robot que se cruce se la lleva puesta.
     for (const r of this.world.robots.list) {
       if (!r.active) continue;
-      const near = Math.hypot(r.x - b.x, r.z - b.z) < r.radius + 0.2;
+      const near = r.distTo(b.x, b.z) < r.radius + 0.2;
       if (r.phantom) {
         if (near) r.kill(0, 0);
         continue;
@@ -384,6 +384,14 @@ export class BombSystem {
   /** Se queda pegada a un robot, venga por el aire o rodando por el suelo. */
   stick(b: Bomb, r: Robot): void {
     b.host = r;
+    if (r.spine > 0) {
+      // En un cuerpo alargado, allí donde ha dado.
+      b.offA = Math.atan2(b.x - r.x, b.z - r.z) - r.heading;
+      b.offR = Math.hypot(b.x - r.x, b.z - r.z);
+      b.offY = b.y - r.midY;
+      this.land(b, b.y, 'robot');
+      return;
+    }
     // Se clava en el lado por el que llegó, separándose de las que ya lleva.
     let a = Math.atan2(b.fromX - r.x, b.fromZ - r.z) - r.heading;
     for (let guard = 0; guard < 8; guard++) {
@@ -545,7 +553,7 @@ export class BombSystem {
     for (const r of [...w.robots.list]) {
       const host = r === b.host;
       if (!r.able || (deep && !host)) continue;
-      const d = Math.hypot(r.x - b.x, r.z - b.z);
+      const d = r.distTo(b.x, b.z);
       // Una cúpula encaja lo que estalla fuera y le toca, aunque no llegue a quien la lleva.
       if (r.dome > 0 && d >= r.dome && d < r.dome + b.radius && b.kind !== 'mega') r.absorb(b.damage * mult * b.stacked);
       if (!host && d > b.radius + r.radius * 0.3) continue;

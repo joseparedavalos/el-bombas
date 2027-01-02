@@ -16,6 +16,7 @@ import {
   leviathanHood, leviathanJaw, magnetLeg, magnetTorso, shardHull, splitterHull, stingerHull, teslaHull, teslaRing,
   vertebraHull,
 } from './orbital';
+import { barracksDoor, barracksHull, convoyHatch, convoyHull, convoyJaw, gatlingTurret, gunnerHull, howitzerTurret } from './convoy';
 import { ROBOT_SHADES, castShade, sewShade } from './shades';
 import {
   bikerHull, hackerArm, hackerHull, hackerRing, leechHull, mirageHull, mirageTail, roninArm, roninLeg, roninTorso, watcherHull,
@@ -353,6 +354,7 @@ const MODEL_SCALE: Record<RobotKind, number> = {
   splitter: 1, shard: 1, bomber: 1.1, drill: 1.1, tesla: 1.05, aegis: 1.12, magnet: 1.14, titan: 1, leviathan: 1.06,
   vertebra: 1.04, stinger: 1.04,
   ronin: 1.14, biker: 1.08, hacker: 1.12, mirage: 1.1, echo: 1.1, leech: 1.15, watcher: 1.12,
+  convoy: 1, gatling: 1, howitzer: 1, barracks: 1,
 };
 
 const build = (kind: RobotKind): RobotModel => {
@@ -370,10 +372,10 @@ const build = (kind: RobotKind): RobotModel => {
     const m = new Mesh(geo(key, draw, ao), mat);
     m.position.set(...at);
     if (mirrored) m.scale.x = -1;
-    // Los jefes salen de uno en uno: su sombra es la del modelo completo.
+    // Los jefes salen de uno en uno: su sombra es la del modelo completo, salvo que su casco traiga silueta.
     if (kind === 'echo') m.castShadow = false;
     else if (key in ROBOT_SHADES) castShade(m);
-    else m.castShadow = isBossKind(kind);
+    else m.castShadow = isBossKind(kind) && !(`${kind}Hull` in ROBOT_SHADES);
     parent.add(m);
     parts[name] = m;
     return m;
@@ -514,6 +516,23 @@ const build = (kind: RobotKind): RobotModel => {
     case 'stinger':
       body.position.y = 0.56;
       add('hull', 'stingerHull', stingerHull);
+      break;
+    // El Convoy: las compuertas y las puertas giran sobre su bisagra.
+    case 'convoy':
+      add('hull', 'convoyHull', convoyHull, [0, 0, 0], body, [0, 1.2, 0.4]);
+      add('front', 'convoyJaw', convoyJaw, [0, 1, 2.1]);
+      add('armL', 'convoyHatch', convoyHatch, [0.86, 2.44, -1.55]);
+      add('armR', 'convoyHatch', convoyHatch, [-0.86, 2.44, -1.55], body, undefined, true);
+      break;
+    case 'gatling':
+    case 'howitzer':
+      add('hull', 'gunnerHull', gunnerHull, [0, 0, 0], body, [0, 1.2, 0.4]);
+      add('turret', `${kind}Turret`, kind === 'gatling' ? gatlingTurret : howitzerTurret, [0, 2.06, 0]);
+      break;
+    case 'barracks':
+      add('hull', 'barracksHull', barracksHull, [0, 0, 0], body, [0, 1.2, 0.4]);
+      add('armL', 'barracksDoor', barracksDoor, [1.34, 1.98, 0]);
+      add('armR', 'barracksDoor', barracksDoor, [-1.34, 1.98, 0], body, undefined, true);
       break;
     case 'hydra':
       add('hull', 'hydraHull', hydraHull, [0, 1.1, 0]);

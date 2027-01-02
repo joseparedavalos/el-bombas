@@ -18,6 +18,7 @@ const WEIGHT: Partial<Record<RobotKind, number>> = {
   drone: 1.35, medic: 1.3, ghost: 1.45, hound: 1.2, cyborg: 1, spider: 0.92, sniper: 0.85, turret: 0.65, tank: 0.55,
   shard: 1.4, tesla: 1.15, splitter: 0.8, bomber: 0.75, drill: 0.7, aegis: 0.62, stinger: 0.6, magnet: 0.5, vertebra: 0.45,
   leech: 1.7, mirage: 1.5, hacker: 1.25, watcher: 1.1, ronin: 1.05, biker: 0.85,
+  gatling: 0.42, howitzer: 0.4, barracks: 0.38,
 };
 /** Aviso de ataque: frecuencia de partida, duración y volumen. El resto suena a jefe. */
 const WINDUP: Partial<Record<RobotKind, readonly [f: number, dur: number, gain: number]>> = {
@@ -746,6 +747,50 @@ export class Sfx {
           a.tone(o, { type: 'square', f: 640, to: 1180, glide: 0.2, at: i * 0.42, dur: 0.22, gain: 0.2, attack: 0.02 });
           a.tone(o, { type: 'square', f: 1180, to: 640, glide: 0.2, at: i * 0.42 + 0.21, dur: 0.22, gain: 0.2, attack: 0.02 });
         }
+        break;
+      }
+      case 'horn': {
+        // Bocina de mercancías: un acorde disonante, dos toques. Se oye venir desde fuera del andén.
+        const p = this.world.player;
+        const o = this.at(clamp(r.x, p.x - 14, p.x + 14), r.z, 1, 0.6);
+        const w = a.drive(o, 2.2);
+        for (const [at, dur] of [[0, 0.34], [0.46, 0.95]] as const) {
+          for (const f of [156, 185, 233, 311]) a.tone(w, { type: 'sawtooth', f: f * 0.97, to: f, glide: 0.08, at, dur, gain: 0.13, attack: 0.03 });
+        }
+        break;
+      }
+      case 'brake': {
+        const o = v(1, 0.45);
+        for (const [f, g] of [[2300, 0.2], [3120, 0.15], [1540, 0.12]] as const) a.tone(o, { type: 'sawtooth', f, to: f * 0.72, glide: 0.95, dur: 1.05, gain: g, attack: 0.06 });
+        a.noise(o, { filter: 'bandpass', f: 3400, to: 900, q: 2.2, dur: 1.05, gain: 0.6, attack: 0.05 });
+        a.tone(a.drive(o, 2.4), { f: 96, to: 34, at: 0.95, dur: 0.4, gain: 0.9 });
+        a.metal(o, 150, 0.6, 0.6, 0.97);
+        a.noise(o, { filter: 'highpass', f: 2600, at: 1.1, dur: 0.9, gain: 0.35, attack: 0.05 });
+        break;
+      }
+      case 'open': {
+        const o = v(0.95, 0.4);
+        a.noise(o, { filter: 'highpass', f: 1900, dur: 0.8, gain: 0.6, attack: 0.02 });
+        a.metal(o, 240, 0.5, 0.5);
+        a.metal(o, 300, 0.4, 0.4, 0.12);
+        // El reactor, al aire, canta cada vez más agudo.
+        for (const d of [0, 11]) a.tone(o, { type: 'sawtooth', f: 110, to: 440, glide: 3.2, at: 0.1, dur: 3.6, gain: 0.1, attack: 0.3, detune: d });
+        break;
+      }
+      case 'salvo': {
+        if (!a.every('salvo', 0.05)) break;
+        const o = v(0.9, 0.35);
+        const w = a.drive(o, 2.6);
+        a.tone(w, { f: 190, to: 40, glide: 0.12, dur: 0.3, gain: 0.95 });
+        a.noise(w, { filter: 'lowpass', f: 3000, to: 240, dur: 0.24, gain: 0.8 });
+        a.noise(o, { filter: 'highpass', f: 3000, dur: 0.04, gain: 0.7 });
+        break;
+      }
+      case 'rattle': {
+        if (!a.every('rattle', 0.05)) break;
+        const o = v(0.5, 0.15);
+        a.noise(o, { filter: 'bandpass', f: 1700, to: 600, q: 1, dur: 0.05, gain: 0.9 });
+        a.tone(o, { type: 'square', f: 210, to: 80, dur: 0.05, gain: 0.4 });
         break;
       }
     }

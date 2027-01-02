@@ -1,13 +1,16 @@
 import { BOSS_NAMES } from '../../game/config';
 import type { BossKind } from '../../game/config';
+import type { Vec2 } from '../../game/MapGrid';
 import type { World } from '../../game/World';
 import { Robot } from './Robot';
 
 /** Mini-jefe: comparte cuerpo con cualquier robot y añade nombre, furia y refuerzos. */
 export abstract class Boss extends Robot {
   protected override readonly heavy: boolean = true;
-  protected override readonly pushable = 0.05;
+  protected override readonly pushable: number = 0.05;
   readonly title: string;
+  /** Punto que la cámara procura no perder de vista, si es tan grande que se sale de cuadro. */
+  gaze: Vec2 | null = null;
   private furious = false;
 
   constructor(world: World, kind: BossKind, x: number, z: number, hpScale: number) {

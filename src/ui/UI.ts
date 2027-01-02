@@ -79,6 +79,7 @@ const BOSS_TIPS: Record<string, string> = {
   NODRIZA: 'Encadena sus enjambres y acércate a pegarle bombas',
   'TITÁN': 'Rompe su cúpula, o haz que se estampe',
   'LEVIATÁN': 'Revienta sus vértebras: la cabeza va acorazada',
+  CONVOY: 'Deja bombas en la vía: por debajo no lleva blindaje',
 };
 const FEATS = ['', '', '', '¡TRIPLE BAJA!', '¡CUÁDRUPLE!', '¡MASACRE!', '¡ANIQUILACIÓN!'];
 
@@ -379,6 +380,7 @@ export class UI {
       if (kind === 'stun') texts.spawn('¡ATURDIDO!', 'overload', robot.x, robot.height + 1, robot.z);
       else if (kind === 'shatter') texts.spawn('¡CÚPULA ROTA!', 'overload', robot.x, 3.4, robot.z, 1.1);
       else if (kind === 'bare') texts.spawn('¡CORAZA ABIERTA!', 'overload', robot.x, robot.midY + 1.8, robot.z, 1.25);
+      else if (kind === 'open') texts.spawn('¡REACTOR ABIERTO!', 'overload', robot.x, robot.midY + 2.4, robot.z, 1.25);
       else if (kind === 'alarm') texts.spawn('¡ALARMA!', 'bad', robot.x, robot.midY + 1, robot.z, 1.15);
     });
     on('bomb:bat', ({ bomb: b }) => texts.spawn('¡DEVUELTA!', 'bad', b.x, b.y + 1, b.z, 1.1));

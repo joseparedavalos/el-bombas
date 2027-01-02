@@ -124,7 +124,7 @@ export class AimSystem {
     for (const r of this.world.robots.list) {
       if (!r.active || r.hidden) continue;
       if (Math.hypot(r.x - p.x, r.z - p.z) > PLAYER.range + r.radius) continue;
-      const d = Math.hypot(r.x - x, r.z - z) - r.radius;
+      const d = r.distTo(x, z) - r.radius;
       if (d < margin && d < bestD) {
         bestD = d;
         best = r;

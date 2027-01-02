@@ -1,5 +1,5 @@
 import { PLAYER, WAVES } from '../game/config';
-import type { BossKind, MinionKind, RobotKind } from '../game/config';
+import type { BossKind, LimbKind, MinionKind, RobotKind } from '../game/config';
 import { firstWave, turnOf } from '../game/level';
 import type { Level, SectorId } from '../game/level';
 import { chance, clamp, pick, rand, shuffle } from '../game/math';
@@ -54,7 +54,13 @@ const BOSSES: readonly { kind: BossKind; escort: readonly string[]; arena?: bool
   { kind: 'mothership', escort: ['dd', 'cc'] },
   { kind: 'titan', escort: ['dd', 'll'] },
   { kind: 'leviathan', escort: ['dd', 'kk', 'vd', 'kkd', 'bd', 'kv', 'ddd'], arena: true, pace: 13 },
+  { kind: 'convoy', escort: ['rh', 'yj', 'rr', 'jy'], arena: true, pace: 17 },
 ];
+/** Piezas que trae cada jefe. */
+const LIMBS_OF: Partial<Record<BossKind, readonly LimbKind[]>> = {
+  leviathan: ['vertebra', 'stinger'],
+  convoy: ['gatling', 'howitzer', 'barracks'],
+};
 const bossOf = (wave: number): (typeof BOSSES)[number] | null =>
   wave % WAVES.bossEvery === 0 ? BOSSES[(wave / WAVES.bossEvery - 1) % BOSSES.length]! : null;
 
@@ -128,7 +134,7 @@ export const castOf = (level: Level): RobotKind[] => {
     const boss = bossOf(w);
     if (!boss) continue;
     cast.push(boss.kind);
-    if (boss.kind === 'leviathan') cast.push('vertebra', 'stinger');
+    cast.push(...LIMBS_OF[boss.kind] ?? []);
   }
   return cast;
 };

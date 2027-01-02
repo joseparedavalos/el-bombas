@@ -38,9 +38,9 @@ const MAX_TRAINS = 2;
  * este entran y salen de un túnel; por el oeste, de la nada.
  */
 export class TrainSystem {
-  /** Un convoy blindado ocupa las vías: los demás trenes esperan. */
-  closed = false;
   private runs: Run[] = [];
+  /** Un convoy blindado ocupa las vías: los demás trenes esperan. */
+  private closed = false;
   private readonly heads: InstancedMesh;
   private readonly cars: InstancedMesh;
   private readonly shade: InstancedMesh;
@@ -64,6 +64,22 @@ export class TrainSystem {
     this.runs = this.world.grid.level.tracks.map((track) => ({
       track, wait: 2.5 + track.index * 3.5, t: 0, on: false, passed: false, hit: new Set(),
     }));
+  }
+
+  /** No sale ninguno más hasta nuevo aviso. */
+  close(): void {
+    this.closed = true;
+  }
+
+  /** Vuelve el servicio, sin prisas. */
+  open(): void {
+    this.closed = false;
+    for (const r of this.runs) r.wait = 7 + r.track.index * 3.5;
+  }
+
+  /** ¿Queda alguno pasando o anunciado? */
+  get busy(): boolean {
+    return this.runs.some((r) => r.on);
   }
 
   /** Lo que recorre el morro antes de pisar el andén. */
@@ -174,7 +190,7 @@ export class TrainSystem {
       }
       if (nose > track.x1 + 1) continue;
       for (const s of [-0.72, 0.72]) d.glows.add(nose - track.dir * 0.5, 0.95, track.z + s, 1.5, LAMP, 1);
-      d.beams.line(Beam.Laser, nose, 0.9, track.z, nose + track.dir * 10, 0.1, track.z, 2.2, LAMP, 0.16);
+      d.beams.line(Beam.Cone, nose, 1, track.z, nose + track.dir * 10, 0.1, track.z, 2.5, LAMP, 0.3);
     }
     for (const [m, n] of [[this.heads, heads], [this.cars, cars], [this.shade, all]] as const) {
       m.count = n;

@@ -10,7 +10,8 @@ export type AlertKind =
   | 'aim' | 'lock' | 'shoot' | 'arm' | 'tick' | 'windup' | 'slam' | 'charge' | 'stun' | 'mortar' | 'burst' | 'summon'
   | 'crouch' | 'leap' | 'dodge' | 'lay' | 'heal' | 'cloak' | 'reveal' | 'slash' | 'beam'
   | 'roll' | 'split' | 'dig' | 'erupt' | 'spark' | 'arc' | 'dome' | 'shatter' | 'pull' | 'dive' | 'breach' | 'roar' | 'bare'
-  | 'draw' | 'parry' | 'rev' | 'hack' | 'swap' | 'latch' | 'shake' | 'spot' | 'alarm';
+  | 'draw' | 'parry' | 'rev' | 'hack' | 'swap' | 'latch' | 'shake' | 'spot' | 'alarm'
+  | 'horn' | 'brake' | 'open' | 'salvo' | 'rattle';
 
 /**
  * La simulación solo emite hechos; efectos, audio, puntuación e interfaz

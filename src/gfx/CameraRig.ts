@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three';
-import { damp, dampAngle, lerp } from '../game/math';
+import type { Vec2 } from '../game/MapGrid';
+import { clamp, damp, dampAngle, lerp } from '../game/math';
 
 const FOV = 40;
 const TAN = Math.tan((FOV / 2) * (Math.PI / 180));
@@ -19,6 +20,8 @@ export class CameraRig {
   mode: CameraMode = 'orbit';
   /** De viaje entre distritos la cámara se aleja un poco: 0..1. */
   roam = 0;
+  /** Algo enorme que no cabe en cuadro: la cámara se inclina hacia ello sin perder al jugador. */
+  gaze: Vec2 | null = null;
   /** Escala global de la vibración (accesibilidad). */
   shakeScale = 1;
   /** Hay controles táctiles en pantalla: el jugador no debe quedar debajo. */
@@ -33,6 +36,10 @@ export class CameraRig {
   private framed = 0;
   private lookX = 0;
   private lookZ = 0;
+  private leanX = 0;
+  private leanZ = 0;
+  /** Cuánto se ha alejado para abarcarlo: 0..1. */
+  private wide = 0;
   private trauma = 0;
   private readonly kickV = new Vector3();
   private time = 0;
@@ -82,15 +89,21 @@ export class CameraRig {
       const death = this.mode === 'death';
       this.yaw = dampAngle(this.yaw, 0, 3.4, dt);
       this.pitch = damp(this.pitch, death ? 0.78 : PITCH, 3.4, dt);
-      this.dist = damp(this.dist, death ? base * 0.66 : base * (1 + this.roam * 0.13), death ? 1.6 : 2.6, dt);
+      this.dist = damp(this.dist, death ? base * 0.66 : base * (1 + this.roam * 0.13 + this.wide * 0.12), death ? 1.6 : 2.6, dt);
 
       // Adelanto hacia la mira, muy amortiguado para no marear.
       const lead = death ? 0 : 0.24;
       this.lookX = damp(this.lookX, (aimX - target.x) * lead, 4.5, dt);
       this.lookZ = damp(this.lookZ, (aimZ - target.z) * lead, 4.5, dt);
 
-      let fx = target.x + this.lookX;
-      let fz = target.z + this.lookZ;
+      // En vertical ya se ve de sobra hacia el fondo.
+      const at = death ? null : this.gaze;
+      this.leanX = damp(this.leanX, at ? clamp((at.x - target.x) * 0.3, -3, 3) : 0, 2.2, dt);
+      this.leanZ = damp(this.leanZ, at ? clamp((at.z - target.z) * 0.45, -5.5, 3) * (portrait ? 0.35 : 1) : 0, 2.2, dt);
+      this.wide = damp(this.wide, at ? 1 : 0, 1.6, dt);
+
+      let fx = target.x + this.lookX + this.leanX;
+      let fz = target.z + this.lookZ + this.leanZ;
       // En vertical los pulgares tapan el tercio inferior: el jugador se encuadra más arriba.
       if (this.thumbs && portrait) fz += 3.1;
 
@@ -135,7 +148,8 @@ export class CameraRig {
 
   /** Olvida sacudidas y miradas de la partida anterior; la transición sigue siendo suave. */
   settle(): void {
-    this.lookX = this.lookZ = 0;
+    this.lookX = this.lookZ = this.leanX = this.leanZ = this.wide = 0;
+    this.gaze = null;
     this.trauma = 0;
     this.roam = 0;
     this.kickV.set(0, 0, 0);

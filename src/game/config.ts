@@ -65,12 +65,13 @@ export type MinionKind =
   | 'hound' | 'spider' | 'cyborg' | 'medic' | 'ghost' | 'turret'
   | 'splitter' | 'shard' | 'bomber' | 'drill' | 'tesla' | 'aegis' | 'magnet'
   | 'ronin' | 'biker' | 'hacker' | 'mirage' | 'leech' | 'watcher';
-export type BossKind = 'colossus' | 'hydra' | 'mothership' | 'titan' | 'leviathan';
+export type BossKind = 'colossus' | 'hydra' | 'mothership' | 'titan' | 'leviathan' | 'convoy';
 /**
  * Piezas de un jefe y copias de otro robot: se les apunta y se destruyen como
  * a cualquiera, pero no cuentan como enemigos sueltos.
  */
-export type LimbKind = 'vertebra' | 'stinger' | 'echo';
+export type WagonKind = 'gatling' | 'howitzer' | 'barracks';
+export type LimbKind = 'vertebra' | 'stinger' | 'echo' | WagonKind;
 export type RobotKind = MinionKind | BossKind | LimbKind;
 
 export interface RobotStats {
@@ -115,6 +116,10 @@ export const ROBOTS: Record<RobotKind, RobotStats> = {
   leviathan: { hp: 3200, speed: 4.6, radius: 1.15, height: 1.7, score: 5000, color: 0xb8ff2e },
   vertebra: { hp: 500, speed: 0, radius: 0.85, height: 1.4, score: 200, color: 0xb8ff2e },
   stinger: { hp: 400, speed: 0, radius: 0.62, height: 1.1, score: 200, color: 0xb8ff2e },
+  convoy: { hp: 2700, speed: 28, radius: 1.35, height: 2.7, score: 4500, color: 0xffae2b },
+  gatling: { hp: 420, speed: 0, radius: 1.35, height: 2.5, score: 250, color: 0xffae2b },
+  howitzer: { hp: 420, speed: 0, radius: 1.35, height: 2.5, score: 250, color: 0xffae2b },
+  barracks: { hp: 420, speed: 0, radius: 1.35, height: 2.5, score: 250, color: 0xffae2b },
 };
 
 export const BOSS_NAMES: Record<BossKind, string> = {
@@ -123,10 +128,11 @@ export const BOSS_NAMES: Record<BossKind, string> = {
   mothership: 'NODRIZA',
   titan: 'TITÁN',
   leviathan: 'LEVIATÁN',
+  convoy: 'CONVOY',
 };
 
 export const isBossKind = (k: RobotKind): k is BossKind => k in BOSS_NAMES;
-const LIMBS: readonly RobotKind[] = ['vertebra', 'stinger', 'echo'];
+const LIMBS: readonly RobotKind[] = ['vertebra', 'stinger', 'echo', 'gatling', 'howitzer', 'barracks'];
 export const isLimbKind = (k: RobotKind): k is LimbKind => LIMBS.includes(k);
 
 export const ELITE = { hp: 2.2, speed: 1.12, scale: 1.24, score: 2.5, color: 0xffd04a } as const;
@@ -156,6 +162,8 @@ export const BLASTS = {
   bolt: { radius: 1.9, damage: 110, playerDamage: 18 },
   /** Vértebra del Leviatán al reventar: solo castiga a las vecinas. */
   vertebra: { radius: 2.4, damage: 70, playerDamage: 0 },
+  /** Vagón del Convoy al reventar: abolla a los que lleva enganchados. */
+  wagon: { radius: 3.4, damage: 90, playerDamage: 0 },
   mine: { radius: 2.1, damage: 70, playerDamage: 18 },
   /** Parásito: al morir, o cuando se le acaba la cuenta agarrado a alguien. */
   leech: { radius: 1.6, damage: 42, playerDamage: 16 },

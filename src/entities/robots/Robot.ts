@@ -53,6 +53,8 @@ export abstract class Robot implements Vec2 {
   lure = 0;
   /** Solo es luz: no empuja a nadie y las bombas lo atraviesan (y lo deshacen). */
   readonly phantom: boolean = false;
+  /** Cuerpo alargado: metros que se extiende su eje por delante y por detrás del centro; 0 = es redondo. */
+  readonly spine: number = 0;
 
   protected readonly steer: Vec2 = { x: 0, z: 0 };
   protected flash = 0;
@@ -117,6 +119,17 @@ export abstract class Robot implements Vec2 {
   /** Tiene los pies en el suelo. */
   get grounded(): boolean {
     return !this.flying && !this.airborne;
+  }
+
+  /** Metros desde un punto hasta su centro o, si es alargado, hasta su eje. */
+  distTo(x: number, z: number): number {
+    const dx = x - this.x;
+    const dz = z - this.z;
+    if (this.spine === 0) return Math.hypot(dx, dz);
+    const s = Math.sin(this.heading);
+    const c = Math.cos(this.heading);
+    const along = clamp(dx * s + dz * c, -this.spine, this.spine);
+    return Math.hypot(dx - s * along, dz - c * along);
   }
 
   /** Camuflado: la mira no lo fija sola. */

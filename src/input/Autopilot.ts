@@ -15,6 +15,7 @@ const SAFE: Record<Robot['kind'], number> = {
   splitter: 3.8, shard: 2.4, bomber: 3.2, drill: 3.2, tesla: 2.6, aegis: 3.9, magnet: 3.8, titan: 5.6, leviathan: 4.2,
   vertebra: 2.4, stinger: 2,
   ronin: 4.4, biker: 2.6, hacker: 2.6, mirage: 3, echo: 1, leech: 4, watcher: 1,
+  convoy: 3, gatling: 3, howitzer: 3, barracks: 3,
 };
 
 /**
@@ -90,7 +91,7 @@ export class Autopilot {
     for (const r of world.robots.list) {
       // El cuerpo de un jefe solo estorba si está a la altura de la pista.
       if (r.part && (!r.active || r.midY > 2.8)) continue;
-      const gap = SAFE[r.kind] - (Math.hypot(r.x - x, r.z - z) - r.radius);
+      const gap = SAFE[r.kind] - (r.distTo(x, z) - r.radius);
       if (gap > 0) c += gap * 2.4;
       if (r.threatens(x, z, 0.3)) c += 8;
     }
@@ -110,7 +111,7 @@ export class Autopilot {
 
   private goal(world: World, x: number, z: number): number {
     let near = Infinity;
-    for (const r of world.robots.list) near = Math.min(near, Math.hypot(r.x - x, r.z - z) - r.radius);
+    for (const r of world.robots.list) near = Math.min(near, r.distTo(x, z) - r.radius);
     // Sin robots cerca, sigue la guía hacia el distrito que toca.
     let c = near > 14 && this.way ? Math.hypot(this.way.x - x, this.way.z - z) * 1.6 : near < 60 ? Math.abs(near - 5.4) * 0.42 : 0;
     for (const u of world.powers.list) c -= 1.6 / (0.6 + Math.hypot(u.x - x, u.z - z) * 0.35);
@@ -124,7 +125,7 @@ export class Autopilot {
     for (const b of bombs.list) {
       if (!b.armed) continue;
       for (const r of robots.list) {
-        if (r.active && Math.hypot(r.x - b.x, r.z - b.z) < b.blastRadius) value += r.attached > 1 ? 2 : 1;
+        if (r.active && r.distTo(b.x, b.z) < b.blastRadius) value += r.attached > 1 ? 2 : 1;
       }
     }
     const left = p.maxBombs - bombs.count;

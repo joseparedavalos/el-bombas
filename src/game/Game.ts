@@ -430,6 +430,7 @@ export class Game {
     this.scenery.alarm = damp(this.scenery.alarm, world.robots.boss ? 1 : 0, 2, real);
     stage.setMood(MOODS[world.sectors.current.id], 1 - Math.exp(-1.6 * real));
     stage.rig.roam = damp(stage.rig.roam, world.sectors.guiding && !world.sectors.arrived ? 1 : 0, 1.5, real);
+    stage.rig.gaze = world.robots.boss?.gaze ?? null;
     stage.rig.update(paused ? 0 : real, world.player, world.aim.point.x, world.aim.point.z);
     this.scenery.update(dt);
     ui.update(dt, real);

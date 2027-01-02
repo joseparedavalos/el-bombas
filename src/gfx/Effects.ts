@@ -453,6 +453,36 @@ export class Effects {
           lights.flash(r.x, r.midY, r.z, RED, 60, 13, 0.7);
           this.shake(0.12, r.x, r.z);
           break;
+        case 'horn':
+          if (!r.active) break;
+          // Las dos chimeneas sueltan vapor.
+          for (const e of [-0.56, 0.56]) {
+            for (let i = 0; i < 7; i++) this.smoke(r.x + s * 1.1 + c * e, 3, r.z + c * 1.1 - s * e, rand(-0.5, 0.5) - s * 2, rand(3, 6.5), rand(-0.5, 0.5), 0.3, 1.2, rand(0.6, 1.1), SMOKE_LIGHT);
+          }
+          this.shake(0.14, r.x, r.z);
+          break;
+        case 'brake':
+          this.grind(r, 0.95);
+          break;
+        case 'open':
+          // Salta el vapor a presión y el reactor queda al aire.
+          this.pulse(r.x, 0.05, r.z, r.radius, 5, 0.6, r.tint, 1, 0, false);
+          for (let i = 0; i < 12; i++) {
+            const e = i % 2 ? 1 : -1;
+            this.smoke(r.x - s * 1.5 + c * e, 2.3, r.z - c * 1.5 - s * e, c * e * rand(2, 6), rand(1, 3), -s * e * rand(2, 6), 0.3, 1, rand(0.5, 0.9), SMOKE_LIGHT);
+          }
+          this.sparks(r.x - s * 1.5, 2.4, r.z - c * 1.5, 18, 8, 0.5, r.tint);
+          lights.flash(r.x - s * 1.5, 3.4, r.z - c * 1.5, r.tint, 60, 10, 0.5);
+          break;
+        case 'salvo':
+          lights.flash(r.x, 1.6, r.z, r.tint, 34, 9, 0.2);
+          this.sparks(r.x, 1.1, r.z, 10, 12, 0.3, r.tint);
+          for (let i = 0; i < 4; i++) this.smoke(r.x + rand(-1, 1), 1.1, r.z, rand(-1, 1), rand(0.4, 1.2), rand(-2.5, 2.5), 0.3, 1, rand(0.5, 0.9), SMOKE_LIGHT);
+          this.shake(0.16, r.x, r.z);
+          break;
+        case 'rattle':
+          lights.flash(r.x, 2.2, r.z, r.tint, 9, 6, 0.1);
+          break;
       }
     });
 
@@ -646,6 +676,7 @@ export class Effects {
       case 'meteor': tint = ROCK; break;
       case 'bolt': tint = VOLT; break;
       case 'vertebra': tint = mixRgb(FIRE, ACID, 0.6); break;
+      case 'wagon': tint = mixRgb(FIRE, GOLD, 0.35); break;
       case 'leech': tint = ACID; break;
       case 'hacked': tint = VIRUS; break;
       default: tint = b.stacked > 1 ? mixRgb(FIRE, GOLD, 0.7) : FIRE;
@@ -720,6 +751,17 @@ export class Effects {
     this.sparks(r.x, r.midY, r.z, Math.round(12 * big), 11, 0.55, mixRgb(tint, WHITE, 0.4));
     this.puff(Puff.Glow, r.x, r.midY, r.z, r.radius * 1.3, r.radius * 2.6, 0.2, tint);
     for (let i = 0; i < 4 * big; i++) this.smoke(r.x, r.midY, r.z, rand(-1.5, 1.5), rand(1, 2.6), rand(-1.5, 1.5), 0.3 * big, 0.75 * big, rand(0.6, 1.1), SMOKE);
+    // Un cuerpo largo se parte por los dos extremos.
+    if (r.spine > 0) {
+      for (const e of [-1, 1]) {
+        const x = r.x + Math.sin(r.heading) * e * (r.spine + 0.6);
+        const z = r.z + Math.cos(r.heading) * e * (r.spine + 0.6);
+        this.after(rand(0.06, 0.16), () => {
+          this.fireball(x, Math.max(0.6, r.midY), z, 1.7, FIRE, 0.8);
+          this.debris.burst(x, 1, z, 0.8, Math.round(9 * this.detail), 8, [STEEL, tint, DARK]);
+        });
+      }
+    }
 
     this.recentKills = this.recentTimer > 0 ? this.recentKills + 1 : 1;
     this.recentTimer = 0.24;
@@ -729,7 +771,7 @@ export class Effects {
 
   /** Estallidos encadenados sobre los restos y una deflagración final a cámara lenta. */
   private bossDeath(r: Robot): void {
-    const { x, z, radius, tint } = r;
+    const { x, z, radius, tint, spine } = r;
     // El Leviatán puede caer en pleno salto.
     const y = Math.max(1.2, r.midY);
     this.flow.slowMotion(0.28, 1.5);
@@ -738,8 +780,9 @@ export class Effects {
     this.fireball(x, y, z, radius * 1.9, FIRE, 1.2);
     for (let i = 0; i < 8; i++) {
       this.after(0.08 + i * 0.075, () => {
-        const px = x + rand(-1.8, 1.8);
-        const pz = z + rand(-1.8, 1.8);
+        const along = rand(-spine, spine);
+        const px = x + rand(-1.8, 1.8) + Math.sin(r.heading) * along;
+        const pz = z + rand(-1.8, 1.8) + Math.cos(r.heading) * along;
         this.fireball(px, y + rand(-0.6, 0.8), pz, rand(1.2, 2), i % 2 ? FIRE : tint, 0.7);
         this.stage.lights.flash(px, 2, pz, FIRE, 40, 9, 0.2);
         this.shake(0.2, px, pz);
@@ -822,6 +865,25 @@ export class Effects {
         kind: Puff.Bit, x: x + rand(-r, r) * 0.6, y: y + rand(-r, r), z: z + rand(-r, r) * 0.4,
         vx: side * rand(1.5, 7), vy: rand(-0.2, 0.2), vz: rand(-0.4, 0.4),
         life: rand(0.16, 0.42), size: rand(0.05, 0.12), sizeEnd: 0.02, color: tone, colorEnd: tone, drag: 7,
+      });
+    }
+  }
+
+  /** El tren clava los frenos: regueros de chispas bajo todos los coches. */
+  private grind(head: Robot, time: number): void {
+    for (let t = 0; t < time; t += 0.05) {
+      this.after(t, () => {
+        const s = Math.sin(head.heading);
+        const c = Math.cos(head.heading);
+        for (const r of this.world.robots.list) {
+          if (r !== head && !r.part) continue;
+          if (!r.active) continue;
+          for (const e of [-1, 1]) {
+            const k = rand(-1.6, 1.6);
+            this.sparks(r.x + s * k + c * e, 0.1, r.z + c * k - s * e, 2, 5, 0.4, GOLD, s * 9, 1.5, c * 9);
+          }
+        }
+        this.shake(0.07, head.x, head.z);
       });
     }
   }
