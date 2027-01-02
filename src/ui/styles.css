@@ -248,12 +248,18 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
 .intro span { display: block; margin-top: 4px; font: 600 12.5px/1.25 system-ui, sans-serif; text-wrap: balance; color: #e6eefc; }
 .wide .intro { top: calc(var(--st) + 57px); width: 292px; }
 
-.boss { --tint: var(--red); position: absolute; left: 50%; top: calc(var(--st) + 98px); width: min(84vw, 520px); transform: translate(-50%, -14px); opacity: 0; transition: opacity .3s, transform .3s; }
+.boss { --tint: var(--red); position: absolute; left: 50%; top: calc(var(--st) + 90px); display: flex; align-items: center; gap: 10px; width: min(90vw, 520px); transform: translate(-50%, -14px); opacity: 0; transition: opacity .3s, transform .3s; }
 .boss.on { opacity: 1; transform: translate(-50%, 0); }
-.boss .name { display: flex; justify-content: center; align-items: center; gap: 7px; margin-bottom: 4px; font: 900 italic 20px/1 var(--display); letter-spacing: .12em; color: var(--tint); text-shadow: 0 1px 5px #000; }
+.boss .name { display: flex; align-items: center; gap: 5px; font: 900 italic 18px/1 var(--display); letter-spacing: .06em; color: var(--tint); text-shadow: 0 0 3px #000, 0 1px 5px #000, 0 0 9px #000; }
+.boss .name .icon { filter: drop-shadow(0 0 3px #000); }
 .boss .bar { height: 14px; }
 .boss .fill { background: linear-gradient(180deg, rgba(255, 255, 255, .55), transparent 55%), var(--tint); }
-.wide .boss { top: calc(var(--st) + 84px); width: min(46vw, 520px); }
+/* En horizontal el combo va al lado de los puntos: la altura es oro y el jefe viene por arriba. */
+.wide .center { position: relative; }
+.wide .combo { position: absolute; left: calc(100% + 12px); top: 15px; margin: 0; white-space: nowrap; }
+.wide .boss { top: calc(var(--st) + 55px); width: min(48vw, 560px); }
+.with-boss ~ .intro { top: calc(var(--st) + 122px); }
+.wide .with-boss ~ .intro { top: calc(var(--st) + 84px); }
 
 .alert { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 5px; padding: 5px 10px 5px 8px; opacity: 0; font: 900 15px/1 var(--display); letter-spacing: .05em; white-space: nowrap; color: #1c0b00; background: var(--amber); will-change: transform; }
 .alert.on { opacity: 1; }
@@ -435,8 +441,11 @@ button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
   .bar { height: 16px; }
   .score { font-size: 40px; }
   .wave { font-size: 17px; }
-  .boss { top: calc(var(--st) + 118px); }
-  .wide .boss { top: calc(var(--st) + 118px); }
+  .boss { top: calc(var(--st) + 110px); }
+  .wide .boss { top: calc(var(--st) + 74px); }
+  .boss .name { font-size: 22px; }
+  .with-boss ~ .intro { top: calc(var(--st) + 146px); }
+  .wide .with-boss ~ .intro { top: calc(var(--st) + 108px); }
   .ammo i { width: 14px; height: 14px; }
   .floats span { font-size: 25px; }
   .floats .chain { font-size: 42px; }

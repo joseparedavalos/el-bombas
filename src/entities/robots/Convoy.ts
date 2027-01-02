@@ -363,7 +363,7 @@ export class Convoy extends Boss {
   /** Herido de muerte fuera de la vista: reventará en su próxima entrada. */
   private doomed = false;
   /** El punto del tren más cercano al jugador. */
-  private readonly eye: Vec2 = { x: 0, z: 0 };
+  private readonly eye = { x: 0, z: 0, far: 0.12 };
 
   constructor(world: World, _x: number, _z: number, hpScale: number) {
     const first = world.grid.level.tracks[0]!;

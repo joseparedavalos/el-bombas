@@ -84,6 +84,8 @@ export class FloatingTexts {
   private measure(l: Label): void {
     l.half = l.el.offsetWidth / 2;
     l.tall = l.el.offsetHeight / 2;
+    // Ninguno se sale por los lados, por estrecha que sea la pantalla.
+    l.size = Math.min(l.size, (this.stage.size.x / 2 - 12) / Math.max(1, l.half));
   }
 
   clear(): void {

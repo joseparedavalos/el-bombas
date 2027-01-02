@@ -7,9 +7,12 @@ export default defineConfig({
   build: {
     // WebGL2 llegó a iOS en la versión 15: ese es nuestro mínimo.
     target: ['es2021', 'safari15', 'chrome94'],
-    // three.js pesa ~700 kB minificado (menos de 200 kB con gzip) y se usa
-    // desde el primer fotograma, así que trocearlo no aporta nada.
-    chunkSizeWarningLimit: 1200,
+    // Three.js va en su propio archivo: se descarga a la vez que el juego y se
+    // queda en la caché del navegador de una versión a otra.
+    rolldownOptions: {
+      output: { codeSplitting: { groups: [{ name: 'three', test: /node_modules[\\/]three/ }] } },
+    },
+    chunkSizeWarningLimit: 800,
   },
   server: { host: true },
   preview: { host: true },

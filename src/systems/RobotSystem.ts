@@ -28,6 +28,7 @@ import { Ronin } from '../entities/robots/Ronin';
 import { Sniper } from '../entities/robots/Sniper';
 import { Spider } from '../entities/robots/Spider';
 import { Shard, Splitter } from '../entities/robots/Splitter';
+import { Shogun } from '../entities/robots/Shogun';
 import { Tank } from '../entities/robots/Tank';
 import { Tesla } from '../entities/robots/Tesla';
 import { Titan } from '../entities/robots/Titan';
@@ -41,7 +42,7 @@ const MINIONS: Record<MinionKind, new (w: World, x: number, z: number, elite: bo
   ronin: Ronin, biker: Biker, hacker: Hacker, mirage: Mirage, leech: Leech, watcher: Watcher,
 };
 const BOSSES: Record<BossKind, new (w: World, x: number, z: number, hp: number) => Boss> = {
-  colossus: Colossus, hydra: Hydra, mothership: Mothership, titan: Titan, leviathan: Leviathan, convoy: Convoy,
+  colossus: Colossus, hydra: Hydra, mothership: Mothership, titan: Titan, leviathan: Leviathan, convoy: Convoy, shogun: Shogun,
 };
 
 /** Censo de robots: creación, separación entre cuerpos y limpieza. */

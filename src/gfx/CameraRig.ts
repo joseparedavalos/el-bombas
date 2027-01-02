@@ -11,6 +11,11 @@ const VIEW_W = 12.4;
 
 export type CameraMode = 'orbit' | 'follow' | 'death';
 
+/** Algo enorme que no cabe en cuadro. `far` = cuánto se aleja la cámara para abarcarlo. */
+export interface Gaze extends Vec2 {
+  far: number;
+}
+
 /**
  * Cámara cenital inclinada (54°). Sigue al jugador con suavidad, se adelanta
  * hacia la mira y vibra según el "trauma" acumulado por las explosiones.
@@ -20,8 +25,8 @@ export class CameraRig {
   mode: CameraMode = 'orbit';
   /** De viaje entre distritos la cámara se aleja un poco: 0..1. */
   roam = 0;
-  /** Algo enorme que no cabe en cuadro: la cámara se inclina hacia ello sin perder al jugador. */
-  gaze: Vec2 | null = null;
+  /** La cámara se inclina hacia ello sin perder al jugador. */
+  gaze: Gaze | null = null;
   /** Escala global de la vibración (accesibilidad). */
   shakeScale = 1;
   /** Hay controles táctiles en pantalla: el jugador no debe quedar debajo. */
@@ -38,7 +43,7 @@ export class CameraRig {
   private lookZ = 0;
   private leanX = 0;
   private leanZ = 0;
-  /** Cuánto se ha alejado para abarcarlo: 0..1. */
+  /** Cuánto se ha alejado para abarcarlo. */
   private wide = 0;
   private trauma = 0;
   private readonly kickV = new Vector3();
@@ -89,18 +94,20 @@ export class CameraRig {
       const death = this.mode === 'death';
       this.yaw = dampAngle(this.yaw, 0, 3.4, dt);
       this.pitch = damp(this.pitch, death ? 0.78 : PITCH, 3.4, dt);
-      this.dist = damp(this.dist, death ? base * 0.66 : base * (1 + this.roam * 0.13 + this.wide * 0.12), death ? 1.6 : 2.6, dt);
+      this.dist = damp(this.dist, death ? base * 0.66 : base * (1 + this.roam * 0.13 + this.wide), death ? 1.6 : 2.6, dt);
 
       // Adelanto hacia la mira, muy amortiguado para no marear.
       const lead = death ? 0 : 0.24;
       this.lookX = damp(this.lookX, (aimX - target.x) * lead, 4.5, dt);
       this.lookZ = damp(this.lookZ, (aimZ - target.z) * lead, 4.5, dt);
 
-      // En vertical ya se ve de sobra hacia el fondo.
       const at = death ? null : this.gaze;
+      const dz = at ? at.z - target.z : 0;
+      // En vertical se ve de sobra hacia el fondo: solo se inclina si aun así quedaría bajo el marcador.
+      const lean = clamp(dz * 0.45, -5.5, 3);
       this.leanX = damp(this.leanX, at ? clamp((at.x - target.x) * 0.3, -3, 3) : 0, 2.2, dt);
-      this.leanZ = damp(this.leanZ, at ? clamp((at.z - target.z) * 0.45, -5.5, 3) * (portrait ? 0.35 : 1) : 0, 2.2, dt);
-      this.wide = damp(this.wide, at ? 1 : 0, 1.6, dt);
+      this.leanZ = damp(this.leanZ, portrait ? Math.min(lean * 0.35, clamp(dz + 11, -5.5, 0)) : lean, 2.2, dt);
+      this.wide = damp(this.wide, at ? at.far * (portrait ? 0.6 : 1) : 0, 1.6, dt);
 
       let fx = target.x + this.lookX + this.leanX;
       let fz = target.z + this.lookZ + this.leanZ;

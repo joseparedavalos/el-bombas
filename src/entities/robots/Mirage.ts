@@ -179,7 +179,10 @@ export class Mirage extends Trickster {
   /** Cambia de sitio con una copia. Las bombas que lleve pegadas se van con él. */
   private swap(): void {
     this.swapIn = rand(...SWAP);
-    const e = this.echoes[Math.floor(Math.random() * this.echoes.length)];
+    // Mejor con una que esté lejos: con una recién hecha, el truco no engaña a nadie.
+    const far = this.echoes.filter((o) => Math.hypot(o.x - this.x, o.z - this.z) > 3);
+    const from = far.length > 0 ? far : this.echoes;
+    const e = from[Math.floor(Math.random() * from.length)];
     if (!e) return;
     [this.x, e.x] = [e.x, this.x];
     [this.z, e.z] = [e.z, this.z];

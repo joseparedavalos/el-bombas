@@ -15,7 +15,7 @@ const SAFE: Record<Robot['kind'], number> = {
   splitter: 3.8, shard: 2.4, bomber: 3.2, drill: 3.2, tesla: 2.6, aegis: 3.9, magnet: 3.8, titan: 5.6, leviathan: 4.2,
   vertebra: 2.4, stinger: 2,
   ronin: 4.4, biker: 2.6, hacker: 2.6, mirage: 3, echo: 1, leech: 4, watcher: 1,
-  convoy: 3, gatling: 3, howitzer: 3, barracks: 3,
+  convoy: 3, gatling: 3, howitzer: 3, barracks: 3, shogun: 3.2, hand: 3.1,
 };
 
 /**

@@ -266,6 +266,22 @@ export const ROBOT_SHADES: Readonly<Record<string, Draw>> = {
     box(k, 2.5, 1.9, 4.2, 0, 1.05, 0);
     box(k, 1.5, 0.3, 4, 0, 2.12, 0);
   },
+  // La máscara asoma sobre el abismo: su sombra no cae en ningún sitio hasta que se desploma.
+  shogunHull: (k) => {
+    box(k, 2.6, 3, 1.9, 0, 0, 0);
+  },
+  handHull: (k) => {
+    box(k, 1.9, 0.6, 1.5, 0, 0.6, -0.3);
+    box(k, 1.5, 1.0, 0.6, 0, 0.62, -1.3);
+    limb(k, [-0.86, 0.56, -0.5], [-1.38, 0.5, 0.06], 0.4);
+    limb(k, [-1.38, 0.5, 0.06], [-1.32, 0.3, 0.9], 0.28);
+  },
+  handFingers: (k) => {
+    for (const x of [-0.78, -0.26, 0.26, 0.78]) {
+      limb(k, [x, 0, 0], [x * 1.16, 0.02, 0.84], 0.34);
+      limb(k, [x * 1.16, 0.02, 0.84], [x * 1.24, -0.5, 1.7], 0.24);
+    }
+  },
   stingerHull: (k) => {
     k.group({ rot: [Math.PI / 2, 0, 0] }, () => k.cyl(0.44, 0.14, 1.2, 8, { color: 0, at: [0, -0.06, 0], bevel: 0 }));
     limb(k, [0, 0.05, -0.6], [0, 0.15, -1.5], 0.09);

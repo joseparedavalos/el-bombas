@@ -65,13 +65,13 @@ export type MinionKind =
   | 'hound' | 'spider' | 'cyborg' | 'medic' | 'ghost' | 'turret'
   | 'splitter' | 'shard' | 'bomber' | 'drill' | 'tesla' | 'aegis' | 'magnet'
   | 'ronin' | 'biker' | 'hacker' | 'mirage' | 'leech' | 'watcher';
-export type BossKind = 'colossus' | 'hydra' | 'mothership' | 'titan' | 'leviathan' | 'convoy';
+export type BossKind = 'colossus' | 'hydra' | 'mothership' | 'titan' | 'leviathan' | 'convoy' | 'shogun';
 /**
  * Piezas de un jefe y copias de otro robot: se les apunta y se destruyen como
  * a cualquiera, pero no cuentan como enemigos sueltos.
  */
 export type WagonKind = 'gatling' | 'howitzer' | 'barracks';
-export type LimbKind = 'vertebra' | 'stinger' | 'echo' | WagonKind;
+export type LimbKind = 'vertebra' | 'stinger' | 'echo' | 'hand' | WagonKind;
 export type RobotKind = MinionKind | BossKind | LimbKind;
 
 export interface RobotStats {
@@ -120,6 +120,8 @@ export const ROBOTS: Record<RobotKind, RobotStats> = {
   gatling: { hp: 420, speed: 0, radius: 1.35, height: 2.5, score: 250, color: 0xffae2b },
   howitzer: { hp: 420, speed: 0, radius: 1.35, height: 2.5, score: 250, color: 0xffae2b },
   barracks: { hp: 420, speed: 0, radius: 1.35, height: 2.5, score: 250, color: 0xffae2b },
+  shogun: { hp: 3600, speed: 0, radius: 2, height: 3.6, score: 8000, color: 0xff2a3c },
+  hand: { hp: 900, speed: 0, radius: 1.35, height: 1.7, score: 400, color: 0xff2a3c },
 };
 
 export const BOSS_NAMES: Record<BossKind, string> = {
@@ -129,10 +131,11 @@ export const BOSS_NAMES: Record<BossKind, string> = {
   titan: 'TITÁN',
   leviathan: 'LEVIATÁN',
   convoy: 'CONVOY',
+  shogun: 'SHOGUN',
 };
 
 export const isBossKind = (k: RobotKind): k is BossKind => k in BOSS_NAMES;
-const LIMBS: readonly RobotKind[] = ['vertebra', 'stinger', 'echo', 'gatling', 'howitzer', 'barracks'];
+const LIMBS: readonly RobotKind[] = ['vertebra', 'stinger', 'echo', 'gatling', 'howitzer', 'barracks', 'hand'];
 export const isLimbKind = (k: RobotKind): k is LimbKind => LIMBS.includes(k);
 
 export const ELITE = { hp: 2.2, speed: 1.12, scale: 1.24, score: 2.5, color: 0xffd04a } as const;

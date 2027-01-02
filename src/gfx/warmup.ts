@@ -22,7 +22,7 @@ const TIMEOUT = 8000;
 /** Robots que ya están en la GPU: un nivel solo calienta los que estrena. */
 const ready = new Set<RobotKind>();
 /** Modelos iguales que se preparan de antemano; del resto se hacen más si hacen falta. */
-const COPIES: Partial<Record<RobotKind, number>> = { stinger: 1, vertebra: 9, gatling: 2, howitzer: 2, barracks: 2 };
+const COPIES: Partial<Record<RobotKind, number>> = { stinger: 1, vertebra: 9, gatling: 2, howitzer: 2, barracks: 2, hand: 2 };
 const copiesOf = (kind: RobotKind): number => COPIES[kind] ?? (isBossKind(kind) ? 1 : 4);
 
 /**

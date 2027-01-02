@@ -413,6 +413,7 @@ export class Effects {
           this.shake(0.6, r.x, r.z);
           break;
         case 'draw':
+          if (r.boss) break;
           // Un destello recorre la hoja.
           this.puff(Puff.Glow, r.x - c * 0.5, 1.3, r.z + s * 0.5, 0.15, 1.1, 0.22, WHITE);
           this.pulse(r.x, 0.05, r.z, r.radius + 1.6, r.radius * 0.5, 0.4, r.tint, 0.8, 0, false);
@@ -425,7 +426,7 @@ export class Effects {
           this.sparks(r.x, 0.12, r.z, 9, 6, 0.3, r.tint, -s * 3, 0.6, -c * 3);
           break;
         case 'hack':
-          this.glitch(r.x, r.midY + 0.9, r.z, 0.5, 14, r.tint);
+          this.glitch(r.x, r.midY + 0.9, r.z, r.boss ? 2.2 : 0.5, r.boss ? 44 : 14, r.tint);
           break;
         case 'swap':
           // Todas las figuras del corro se rompen a la vez: a ver cuál era.
@@ -483,7 +484,66 @@ export class Effects {
         case 'rattle':
           lights.flash(r.x, 2.2, r.z, r.tint, 9, 6, 0.1);
           break;
+        case 'gong':
+          this.pulse(r.x, 0.05, r.z + 4, 1, 16, 1.3, r.tint, 0.9, 0, false);
+          this.shake(0.3, r.x, r.z + 4);
+          break;
+        case 'grip':
+          this.dustRing(r.x, r.z + 0.6, 0.9, 8, 3);
+          this.sparks(r.x, 0.2, r.z + 1, 10, 6, 0.35, GOLD);
+          this.shake(0.16, r.x, r.z);
+          break;
+        case 'smash':
+          // La palma entera contra el suelo: onda, cascotes y grietas.
+          this.dustRing(r.x, r.z, 1.3, 20, 9);
+          this.pulse(r.x, 0.06, r.z, 0.8, 3.4, 0.32, r.tint, 1.4, 0, false);
+          this.pulse(r.x, 0.06, r.z, 1, 2.8, 0.26, WHITE, 0.7, 0.2, true);
+          this.debris.burst(r.x, 0.3, r.z, 1.3, Math.round(14 * this.detail), 7, [STEEL, DARK, DARK]);
+          this.sparks(r.x, 0.2, r.z, 24, 12, 0.45, r.tint);
+          this.scorch(r.x, r.z, 1.5);
+          lights.flash(r.x, 1.6, r.z, r.tint, 60, 11, 0.3);
+          this.flow.hitStop(0.03);
+          this.shake(0.5, r.x, r.z);
+          break;
+        case 'swipe':
+          this.sparks(r.x, 0.2, r.z, 14, 9, 0.4, r.tint);
+          this.shake(0.2, r.x, r.z);
+          break;
+        case 'mask': {
+          // La máscara se desploma sobre el borde.
+          const z = r.z + 1.7;
+          this.dustRing(r.x, z, 1.8, 26, 10);
+          this.pulse(r.x, 0.06, z, 1, 8.5, 0.7, GOLD, 1.3, 0, false);
+          this.debris.burst(r.x, 0.8, z, 1.8, Math.round(24 * this.detail), 8, [STEEL, r.tint, DARK, DARK]);
+          this.sparks(r.x, 0.8, z, 40, 12, 0.7, GOLD);
+          this.glitch(r.x, 1.4, z, 2, 40, r.tint);
+          for (let i = 0; i < 8; i++) this.smoke(r.x + rand(-2, 2), 0.4, z, rand(-2, 2), rand(0.6, 2), rand(0, 3), 0.5, 1.4, rand(0.8, 1.3), SMOKE);
+          lights.flash(r.x, 3, z, r.tint, 130, 16, 0.7);
+          this.flow.hitStop(0.1);
+          this.punch = Math.max(this.punch, 0.06);
+          this.shake(0.8, r.x, z);
+          break;
+        }
+        case 'rebuild':
+          // Se rehace a base de código.
+          this.glitch(r.x, 1.2, r.z + 1, 2.4, 60, r.tint);
+          for (let i = 0; i < 3; i++) this.pulse(r.x, 0.05, r.z + 1.4, 7 + i, 1, 0.5 + i * 0.22, r.tint, 0.8, 0, false);
+          lights.flash(r.x, 3, r.z + 1, r.tint, 90, 16, 1);
+          this.shake(0.35, r.x, r.z);
+          break;
       }
+    });
+
+    bus.on('blade:fall', ({ ax, az, bx, bz }) => {
+      const n = Math.hypot(bx - ax, bz - az);
+      for (let d = 0.6; d < n; d += 1.5) {
+        const x = ax + ((bx - ax) * d) / n;
+        const z = az + ((bz - az) * d) / n;
+        this.sparks(x, 0.15, z, 4, 7, 0.4, mixRgb(RED, WHITE, 0.4), 0, 3, 0);
+      }
+      const [x, z] = [(ax + bx) / 2, (az + bz) / 2];
+      lights.flash(x, 2.2, z, RED, 46, 13, 0.24);
+      this.shake(0.2, x, z);
     });
 
     bus.on('crate:break', ({ x, z, barrel }) => {

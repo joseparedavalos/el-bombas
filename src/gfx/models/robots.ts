@@ -16,6 +16,7 @@ import {
   leviathanHood, leviathanJaw, magnetLeg, magnetTorso, shardHull, splitterHull, stingerHull, teslaHull, teslaRing,
   vertebraHull,
 } from './orbital';
+import { handFingers, handHull, shogunHalo, shogunHull, shogunJaw, shogunTorso } from './shogun';
 import { barracksDoor, barracksHull, convoyHatch, convoyHull, convoyJaw, gatlingTurret, gunnerHull, howitzerTurret } from './convoy';
 import { ROBOT_SHADES, castShade, sewShade } from './shades';
 import {
@@ -354,7 +355,7 @@ const MODEL_SCALE: Record<RobotKind, number> = {
   splitter: 1, shard: 1, bomber: 1.1, drill: 1.1, tesla: 1.05, aegis: 1.12, magnet: 1.14, titan: 1, leviathan: 1.06,
   vertebra: 1.04, stinger: 1.04,
   ronin: 1.14, biker: 1.08, hacker: 1.12, mirage: 1.1, echo: 1.1, leech: 1.15, watcher: 1.12,
-  convoy: 1, gatling: 1, howitzer: 1, barracks: 1,
+  convoy: 1, gatling: 1, howitzer: 1, barracks: 1, shogun: 1, hand: 1,
 };
 
 const build = (kind: RobotKind): RobotModel => {
@@ -533,6 +534,17 @@ const build = (kind: RobotKind): RobotModel => {
       add('hull', 'barracksHull', barracksHull, [0, 0, 0], body, [0, 1.2, 0.4]);
       add('armL', 'barracksDoor', barracksDoor, [1.34, 1.98, 0]);
       add('armR', 'barracksDoor', barracksDoor, [-1.34, 1.98, 0], body, undefined, true);
+      break;
+    // El Shogun: la máscara se inclina; el pecho, no.
+    case 'shogun':
+      add('hull', 'shogunHull', shogunHull);
+      add('front', 'shogunJaw', shogunJaw, [0, -1.16, 0.36]);
+      add('ring', 'shogunHalo', shogunHalo, [0, 0.9, -1.3]);
+      add('torso', 'shogunTorso', shogunTorso, [0, -2.3, -0.5], frame);
+      break;
+    case 'hand':
+      add('hull', 'handHull', handHull);
+      add('front', 'handFingers', handFingers, [0, 0.72, 0.5]);
       break;
     case 'hydra':
       add('hull', 'hydraHull', hydraHull, [0, 1.1, 0]);

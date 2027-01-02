@@ -80,6 +80,7 @@ const BOSS_TIPS: Record<string, string> = {
   'TITÁN': 'Rompe su cúpula, o haz que se estampe',
   'LEVIATÁN': 'Revienta sus vértebras: la cabeza va acorazada',
   CONVOY: 'Deja bombas en la vía: por debajo no lleva blindaje',
+  SHOGUN: 'Rómpele las dos manos y caerá la máscara',
 };
 const FEATS = ['', '', '', '¡TRIPLE BAJA!', '¡CUÁDRUPLE!', '¡MASACRE!', '¡ANIQUILACIÓN!'];
 
@@ -91,6 +92,8 @@ export class UI {
   private readonly intro = new Intro();
   private readonly coach: Coach;
   private hudTop = 10;
+  /** Hasta dónde llega la barra del jefe. */
+  private bossFloor = 116;
   private readonly menu: HTMLElement;
   private readonly pause: HTMLElement;
   private readonly over: HTMLElement;
@@ -276,6 +279,7 @@ export class UI {
     this.root.classList.toggle('wide', w > hgt);
     this.input.touch.setScale(k);
     this.hudTop = this.hud.top.offsetTop;
+    this.bossFloor = this.hud.bossFloor;
   }
 
   show(screen: Screen): void {
@@ -327,7 +331,7 @@ export class UI {
   update(dt: number, real: number): void {
     if (this.world.demo) return;
     // Bajo el marcador y, si la hay, bajo la barra del mini-jefe.
-    this.texts.top = this.hudTop + (this.world.robots.boss ? 136 : 78);
+    this.texts.top = this.world.robots.boss ? this.bossFloor : this.hudTop + 78;
     this.texts.avoid = this.banner.visible ? this.banner.box : null;
     this.texts.update(dt);
     this.hud.update(real);
@@ -381,6 +385,7 @@ export class UI {
       else if (kind === 'shatter') texts.spawn('¡CÚPULA ROTA!', 'overload', robot.x, 3.4, robot.z, 1.1);
       else if (kind === 'bare') texts.spawn('¡CORAZA ABIERTA!', 'overload', robot.x, robot.midY + 1.8, robot.z, 1.25);
       else if (kind === 'open') texts.spawn('¡REACTOR ABIERTO!', 'overload', robot.x, robot.midY + 2.4, robot.z, 1.25);
+      else if (kind === 'mask') texts.spawn('¡A POR LA MÁSCARA!', 'overload', robot.x, 3, robot.z + 1.5, 1.15);
       else if (kind === 'alarm') texts.spawn('¡ALARMA!', 'bad', robot.x, robot.midY + 1, robot.z, 1.15);
     });
     on('bomb:bat', ({ bomb: b }) => texts.spawn('¡DEVUELTA!', 'bad', b.x, b.y + 1, b.z, 1.1));

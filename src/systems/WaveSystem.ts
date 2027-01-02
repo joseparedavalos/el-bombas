@@ -55,11 +55,13 @@ const BOSSES: readonly { kind: BossKind; escort: readonly string[]; arena?: bool
   { kind: 'titan', escort: ['dd', 'll'] },
   { kind: 'leviathan', escort: ['dd', 'kk', 'vd', 'kkd', 'bd', 'kv', 'ddd'], arena: true, pace: 13 },
   { kind: 'convoy', escort: ['rh', 'yj', 'rr', 'jy'], arena: true, pace: 17 },
+  { kind: 'shogun', escort: ['ww', 'r', 'jw', 'x', 'rw', 'y'], arena: true, pace: 15 },
 ];
 /** Piezas que trae cada jefe. */
 const LIMBS_OF: Partial<Record<BossKind, readonly LimbKind[]>> = {
   leviathan: ['vertebra', 'stinger'],
   convoy: ['gatling', 'howitzer', 'barracks'],
+  shogun: ['hand'],
 };
 const bossOf = (wave: number): (typeof BOSSES)[number] | null =>
   wave % WAVES.bossEvery === 0 ? BOSSES[(wave / WAVES.bossEvery - 1) % BOSSES.length]! : null;

@@ -135,6 +135,11 @@ export class Hud {
     this.updateArrows();
   }
 
+  /** Píxel en el que acaba la barra del jefe. */
+  get bossFloor(): number {
+    return this.boss.offsetTop + this.boss.offsetHeight + 8;
+  }
+
   private updateBoss(b: Boss | null, dt: number): void {
     this.boss.classList.toggle('on', b !== null);
     this.root.classList.toggle('with-boss', b !== null);

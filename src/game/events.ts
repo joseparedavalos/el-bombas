@@ -11,7 +11,8 @@ export type AlertKind =
   | 'crouch' | 'leap' | 'dodge' | 'lay' | 'heal' | 'cloak' | 'reveal' | 'slash' | 'beam'
   | 'roll' | 'split' | 'dig' | 'erupt' | 'spark' | 'arc' | 'dome' | 'shatter' | 'pull' | 'dive' | 'breach' | 'roar' | 'bare'
   | 'draw' | 'parry' | 'rev' | 'hack' | 'swap' | 'latch' | 'shake' | 'spot' | 'alarm'
-  | 'horn' | 'brake' | 'open' | 'salvo' | 'rattle';
+  | 'horn' | 'brake' | 'open' | 'salvo' | 'rattle'
+  | 'gong' | 'grip' | 'smash' | 'swipe' | 'mask' | 'rebuild';
 
 /**
  * La simulación solo emite hechos; efectos, audio, puntuación e interfaz
@@ -55,6 +56,8 @@ export interface GameEvents {
   /** Un dibujo del suelo avisa de que va a dar corriente, y la da. */
   'panels:warn': { x: number; z: number; time: number };
   'panels:live': { x: number; z: number };
+  /** Un tajo del Shogun cruza la arena de `a` a `b`. */
+  'blade:fall': { ax: number; az: number; bx: number; bz: number };
   /** Un tren se anuncia y, luego, pasa junto al jugador durante `time` segundos. */
   'train:warn': { track: Track; time: number };
   'train:pass': { track: Track; time: number };
