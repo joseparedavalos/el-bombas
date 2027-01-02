@@ -1,9 +1,9 @@
 # 💣 El Bombas
 
 Arcade 3D de acción táctica para el navegador: planta bombas adhesivas, apílalas sobre los robots y detónalas en
-cadena en el momento justo, primero sobre una ciudad cibernética y después en una estación en órbita. Funciona en móvil
-(vertical y horizontal) y en PC. Hecho con Vite, TypeScript y Three.js, sin un solo archivo de imagen, modelo o sonido
-externo.
+cadena en el momento justo: en una ciudad suspendida sobre el abismo, en una estación en órbita y en un barrio de neón
+bajo la lluvia. Funciona en móvil (vertical y horizontal) y en PC. Hecho con Vite, TypeScript y Three.js, sin un solo
+archivo de imagen, modelo o sonido externo.
 
 ## Jugar en local
 
@@ -44,10 +44,13 @@ Al superar una oleada se tienden puentes hacia el siguiente distrito; sigue las 
 1. **Ciudad** (9 oleadas): Plaza Central, Avenida Neón, Helipuerto, Fundición, Muelles de Carga y Jardín Sintético.
    Cuando caiga la Nodriza, vuelve al Helipuerto y sube a la nave.
 2. **Estación orbital** (6 oleadas): Hangar 7, Línea de Montaje (con cintas que arrastran), Campo Solar (con lluvia de
-   meteoros), Criolab y el Núcleo del Reactor, donde espera el Leviatán.
+   meteoros), Criolab y el Núcleo del Reactor, donde espera el Leviatán. Cuando caiga, corre a la cápsula de escape.
+3. **Barrio Cero** (6 oleadas): la megaciudad que fabricó a los robots, de noche y lloviendo. Mercado Nocturno (con
+   charcos que conducen la corriente), Andén Cero (con trenes que arrollan a cualquiera), Club Voltaje (donde la pista da
+   calambre al ritmo de la música), Azoteas (con tormenta eléctrica) y La Cima, desde donde manda el Shogun.
 
-En el menú puedes elegir en cuál empezar; si entras directamente en la estación, llevas unas cuantas mejoras puestas. Al
-vencer al Leviatán la partida está ganada, y puedes seguir en una segunda vuelta más dura.
+En el menú puedes elegir en cuál empezar; si no es en la ciudad, llevas unas cuantas mejoras puestas. Al vencer al Shogun
+la partida está ganada, y puedes seguir en una segunda vuelta más dura.
 
 ## Los robots
 
@@ -75,6 +78,17 @@ Los que esperan en la estación:
 | Égida | Su cúpula para tus bombas y protege a los suyos | Entra en ella y lanza desde dentro |
 | Imán | Atrae las bombas que lanzas, y también a ti | Aprovecha: apila varias y detona |
 
+Y los del barrio:
+
+| Robot | Qué hace | Cómo tratarlo |
+|---|---|---|
+| Ronin | Devuelve de un tajo la bomba que le lanzas | Lánzale dos seguidas: solo para la primera |
+| Parásito | Salta, se te agarra y te va quitando vida | Sacúdetelo con el dash |
+| Motorista | Pasa a toda velocidad y deja una estela que quema | Ponle las bombas delante |
+| Hacker | Se apodera de tus bombas y las vuelve contra ti | Detónalas antes, o acaba con él para recuperarlas |
+| Espejismo | Se rodea de copias que también disparan | Solo el de verdad tiene sombra |
+| Vigía | Te busca con un foco y pide fuego sobre ti | No te pares bajo la luz |
+
 ### Jefes
 
 | Oleada | Jefe | Cómo vencerlo |
@@ -84,6 +98,8 @@ Los que esperan en la estación:
 | 1-9 | Nodriza | Encadena sus enjambres y acércate a pegarle bombas |
 | 2-3 | Titán | Rompe su cúpula, o haz que se estampe |
 | 2-6 | **Leviatán** | Revienta sus vértebras y, cuando la cabeza quede al descubierto, a por ella |
+| 3-3 | Convoy | Un tren armado: deja bombas en la vía, que por debajo no lleva blindaje |
+| 3-6 | **Shogun** | Rómpele las dos manos; entonces caerá la máscara, y ahí va todo lo que tengas |
 
 ## Consejos
 
@@ -94,6 +110,7 @@ Los que esperan en la estación:
 - Un Kamikaze destruido cerca de otros robots es una bomba gratis.
 - El dash atraviesa explosiones, incluidas las tuyas, y salta los canales de lava, agua y plasma.
 - Una explosión cerca del borde tira al vacío a casi cualquier robot, por mucha vida que le quede.
+- En Barrio Cero, el agua, los trenes, la pista y los rayos no distinguen: atrae a los robots y que trabajen para ti.
 
 ## En el móvil
 

@@ -74,9 +74,15 @@ export class MapGrid {
     return { x: this.centerX(c), z: this.centerZ((index - c) / this.cols) };
   }
 
+  /** Lo que ocupa una celda. Fuera del mapa todo es abismo. */
   get(col: number, row: number): Solid {
     if (col < 0 || row < 0 || col >= this.cols || row >= this.rows) return Solid.Void;
     return this.cells[this.index(col, row)] as Solid;
+  }
+
+  /** Lo que ocupa la celda de un punto, también fuera del mapa. */
+  private at(x: number, z: number): Solid {
+    return this.get(Math.floor((x + HALF_W) / CELL), Math.floor((z + HALF_D) / CELL));
   }
 
   set(index: number, value: Solid): void {
@@ -96,7 +102,7 @@ export class MapGrid {
 
   /** ¿No hay suelo aquí? */
   hollow(x: number, z: number): boolean {
-    return this.cells[this.cell(x, z)] === Solid.Void;
+    return this.at(x, z) === Solid.Void;
   }
 
   /** Sólido que hay exactamente en un punto (con su forma real, no la celda entera). El abismo no lo es. */
@@ -124,10 +130,11 @@ export class MapGrid {
     let hit = Solid.Empty;
     const reach = radius + 0.1;
     for (let pass = 0; pass < 2; pass++) {
-      const c0 = this.col(p.x - reach);
-      const c1 = this.col(p.x + reach);
-      const r0 = this.row(p.z - reach);
-      const r1 = this.row(p.z + reach);
+      // Sin recortar al mapa: hay distritos que llegan hasta el último metro, y ahí también hay borde.
+      const c0 = Math.floor((p.x - reach + HALF_W) / CELL);
+      const c1 = Math.floor((p.x + reach + HALF_W) / CELL);
+      const r0 = Math.floor((p.z - reach + HALF_D) / CELL);
+      const r1 = Math.floor((p.z + reach + HALF_D) / CELL);
       for (let r = r0; r <= r1; r++) {
         for (let c = c0; c <= c1; c++) {
           const s = this.get(c, r);
@@ -170,8 +177,8 @@ export class MapGrid {
       const t = i / steps;
       const x = ax + (bx - ax) * t;
       const z = az + (bz - az) * t;
-      const c = this.col(x);
-      const r = this.row(z);
+      const c = Math.floor((x + HALF_W) / CELL);
+      const r = Math.floor((z + HALF_D) / CELL);
       const s = this.get(c, r);
       if (((mask >> s) & 1) === 0) continue;
       const h = HALF[s];
@@ -184,7 +191,7 @@ export class MapGrid {
 
   /** Lleva un punto al suelo libre más cercano, si no está ya sobre él. */
   ground(p: Vec2, radius: number): Vec2 {
-    if (this.cells[this.cell(p.x, p.z)] !== Solid.Empty) {
+    if (this.at(p.x, p.z) !== Solid.Empty) {
       const c0 = this.col(p.x);
       const r0 = this.row(p.z);
       let best = Infinity;
