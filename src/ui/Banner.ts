@@ -1,4 +1,4 @@
-import { h, setText } from './dom';
+import { h, setText, setTitle } from './dom';
 import { replay } from './Hud';
 
 export type Tone = 'wave' | 'boss' | 'clear' | 'feat' | 'place';
@@ -14,7 +14,7 @@ interface Notice {
 /** Rótulos grandes (oleadas, mini-jefes, hazañas). Uno cada vez, por orden. */
 export class Banner {
   readonly root: HTMLElement;
-  private readonly title = h('strong');
+  private readonly title = h('strong', 'tear');
   private readonly subtitle = h('span');
   private readonly queue: Notice[] = [];
   private left = 0;
@@ -48,7 +48,7 @@ export class Banner {
     const n = this.queue.shift();
     if (!n) return;
     this.left = n.seconds;
-    setText(this.title, n.title);
+    setTitle(this.title, n.title);
     setText(this.subtitle, n.subtitle);
     this.root.style.setProperty('--tint', n.tint || 'currentColor');
     this.root.className = `banner is-${n.tone}`;

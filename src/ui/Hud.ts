@@ -1,5 +1,6 @@
 import { BOMB, MAX_SHIELD, PLAYER, ROBOTS } from '../game/config';
 import { turnOf, waveName } from '../game/level';
+import type { PropKind } from '../game/level';
 import { clamp, clamp01, damp } from '../game/math';
 import type { World } from '../game/World';
 import type { Stage } from '../gfx/Stage';
@@ -9,6 +10,9 @@ import { icon } from './icons';
 import { Minimap } from './Minimap';
 
 const ARROWS = 10;
+
+/** Cómo se llama lo que lleva al nivel siguiente. */
+const RIDE: Partial<Record<PropKind, string>> = { nave: 'SUBE A LA NAVE', capsula: 'CORRE A LA CÁPSULA' };
 
 /** Marcador en partida: vida, escudo, bombas, plano, oleada, puntos, combo, destino, jefe y flechas de aviso. */
 export class Hud {
@@ -79,6 +83,11 @@ export class Hud {
     this.lag = this.bossFrac = 1;
     this.shownMultiplier = 1;
     this.combo.classList.remove('on');
+  }
+
+  /** Un golpe: el marcador entero da un respingo. */
+  jolt(): void {
+    replay(this.root, 'jolt');
   }
 
   /** Sacudida del contador de bombas al intentar lanzar sin existencias. */
@@ -162,8 +171,9 @@ export class Hud {
     }
     if (!on) return;
     const { target, distance, ahead, leaving } = sectors;
-    this.goal.style.setProperty('--tint', leaving ? 'var(--cyan)' : css(target.color));
-    setText(this.goalName, leaving ? 'SUBE A LA NAVE' : target.name);
+    const ride = this.world.grid.level.exit?.vessel.kind;
+    this.goal.style.setProperty('--tint', leaving ? 'var(--accent)' : css(target.color));
+    setText(this.goalName, leaving && ride ? RIDE[ride]! : target.name);
     setText(this.goalLeft, distance < 0 ? 'Tendiendo el puente…' : `a ${Math.max(5, Math.round(distance / 5) * 5)} m`);
     // La cámara mira al norte: arriba en pantalla es −Z.
     this.goalArrow.style.transform = `rotate(${Math.atan2(ahead.x - p.x, p.z - ahead.z).toFixed(2)}rad)`;

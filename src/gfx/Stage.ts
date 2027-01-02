@@ -1,6 +1,6 @@
 import {
   ACESFilmicToneMapping, BackSide, BoxGeometry, Color, DirectionalLight, Fog, HemisphereLight, Mesh, MeshBasicMaterial,
-  PCFShadowMap, PMREMGenerator, SRGBColorSpace, Scene, Vector2, Vector3, WebGLRenderer,
+  PCFShadowMap, PMREMGenerator, SRGBColorSpace, Scene, Vector2, Vector3, Vector4, WebGLRenderer,
 } from 'three';
 import type { IUniform, WebGLRenderTarget } from 'three';
 import { lerp } from '../game/math';
@@ -37,6 +37,8 @@ export class Stage {
   readonly cityGlow = new Color(0x3aa8ff);
   /** Lluvia: 0 = seco, 1 = aguacero. */
   readonly rain: IUniform<number> = { value: 0 };
+  /** Apagón: (x, z) de donde sale, hasta dónde ha llegado la oscuridad y hasta dónde ha vuelto la luz. */
+  readonly blackout: IUniform<Vector4> = { value: new Vector4() };
 
   private readonly v = new Vector3();
   private readonly sun = new DirectionalLight(0xdce9ff, 2.5);

@@ -8,7 +8,7 @@ import type { Stage } from '../gfx/Stage';
 import type { Device, InputManager } from '../input/InputManager';
 import { Banner } from './Banner';
 import { Coach } from './Coach';
-import { button, css, h, num, setText } from './dom';
+import { button, css, h, num, setText, setTitle } from './dom';
 import { FloatingTexts } from './FloatingTexts';
 import { guide } from './guide';
 import { Hud } from './Hud';
@@ -71,6 +71,12 @@ const ARRIVALS: Record<LevelId, string> = {
   estacion: 'Cintas que arrastran, lluvia de meteoros y seis máquinas nuevas. En el reactor duerme el LEVIATÁN.',
   barrio: 'Llueve neón sobre la ciudad que fabricó a los robots. En lo más alto, el SHOGUN los controla a todos.',
 };
+/** Titular al ganar la partida, y lo que se cuenta debajo. */
+const FREED: Record<LevelId, [string, string]> = {
+  ciudad: ['¡CIUDAD LIBERADA!', ''],
+  estacion: ['¡ESTACIÓN LIBERADA!', ''],
+  barrio: ['¡BARRIO LIBERADO!', 'Sin el Shogun, los robots bajan las armas'],
+};
 const SPLASH: Record<LiquidKind, string> = { lava: '¡A LA LAVA!', water: '¡AL AGUA!', coolant: '¡CONGELADO!', plasma: '¡AL PLASMA!' };
 const TIPS: Record<number, string> = { 8: 'Élites dorados: siempre sueltan una mejora' };
 const BOSS_TIPS: Record<string, string> = {
@@ -102,13 +108,13 @@ export class UI {
   private readonly guides: HTMLElement[] = [];
   private readonly record = h('div', 'record');
   private readonly rows: Record<'wave' | 'kills' | 'chain' | 'score' | 'best', HTMLElement>;
-  private readonly overTitle = h('h2');
-  private readonly overNote = h('p', 'note', '¡NUEVO RÉCORD!');
+  private readonly overTitle = h('h2', 'tear');
+  private readonly overNote = h('p', 'note');
   private readonly again: HTMLButtonElement;
   private won = false;
   private readonly start: HTMLButtonElement;
   private readonly levels: HTMLButtonElement[];
-  private readonly stamp = { level: h('em'), name: h('strong'), text: h('p') };
+  private readonly stamp = { level: h('em'), name: h('strong', 'tear'), text: h('p') };
   private readonly toggles: { option: Option; el: HTMLButtonElement; on: IconName; off: IconName }[] = [];
   private lastBlocked = 0;
   private lastDome = 0;
@@ -244,8 +250,14 @@ export class UI {
     );
   }
 
+  /** Cada nivel tiñe la interfaz a su manera. */
+  private skin(id: LevelId): void {
+    this.root.dataset['level'] = id;
+  }
+
   /** Marca el nivel elegido en el menú. */
   setLevel(index: number): void {
+    this.skin(LEVELS[index]!.id);
     this.levels.forEach((el, i) => {
       el.classList.toggle('on', i === index);
       el.setAttribute('aria-checked', String(i === index));
@@ -296,13 +308,15 @@ export class UI {
   /** Baja el telón y cuenta adónde se va. */
   announce({ stage, level, lap }: Turn): void {
     setText(this.stamp.level, `NIVEL ${stage}`);
-    setText(this.stamp.name, level.name);
+    this.skin(level.id);
+    setTitle(this.stamp.name, level.name);
     setText(this.stamp.text, lap > 0 ? `Vuelta ${lap + 1}: han vuelto todos, y vienen más duros.` : ARRIVALS[level.id]);
     this.show('travel');
   }
 
   /** Deja el marcador listo para una partida nueva o, con `fresh` a falso, para otro nivel de la misma. */
   begin(fresh = true): void {
+    this.skin(this.world.grid.level.id);
     if (fresh) this.hud.reset();
     this.texts.clear();
     this.banner.clear();
@@ -314,8 +328,10 @@ export class UI {
     this.won = s.won;
     this.over.classList.toggle('new-record', s.record);
     this.over.classList.toggle('won', s.won);
-    this.overNote.hidden = !(s.won && s.record);
-    setText(this.overTitle, s.won ? `¡${this.world.grid.level.name.split(' ')[0]} LIBERADA!` : s.record ? '¡NUEVO RÉCORD!' : 'FIN DE LA PARTIDA');
+    const [freed, epilogue] = FREED[this.world.grid.level.id];
+    setText(this.overNote, s.record ? '¡NUEVO RÉCORD!' : epilogue);
+    this.overNote.hidden = !s.won || !this.overNote.textContent;
+    setTitle(this.overTitle, s.won ? freed : s.record ? '¡NUEVO RÉCORD!' : 'FIN DE LA PARTIDA');
     const label = s.won ? 'CONTINUAR' : 'REINTENTAR';
     this.again.replaceChildren(icon(s.won ? 'play' : 'retry'), h('span', '', label));
     this.again.setAttribute('aria-label', s.won ? 'Continuar en el siguiente nivel' : 'Reintentar');
@@ -399,7 +415,10 @@ export class UI {
       const l = texts.spawn(label, 'power', x, 1.9, z);
       l.el.style.setProperty('--tint', `#${POWERS[kind].color.toString(16).padStart(6, '0')}`);
     });
-    on('player:hurt', ({ amount, x, z }) => texts.spawn(`-${Math.round(amount)}`, 'bad', x, 2.2, z, 1.1));
+    on('player:hurt', ({ amount, x, z }) => {
+      texts.spawn(`-${Math.round(amount)}`, 'bad', x, 2.2, z, 1.1);
+      this.hud.jolt();
+    });
     on('player:shield', ({ x, z }) => texts.spawn('¡ESCUDO ROTO!', 'power', x, 2.2, z).el.style.setProperty('--tint', '#2ff0ff'));
 
     on('sector:enter', ({ sector: s }) => banner.show(s.name, PLACES[s.id], 'place', 2.3, css(s.color)));

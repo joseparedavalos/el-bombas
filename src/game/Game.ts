@@ -148,6 +148,11 @@ export class Game {
       else this.finish(true);
     });
 
+    // Con el Shogun se va la luz de la ciudad entera.
+    world.bus.on('boss:kill', ({ robot }) => {
+      if (robot.kind === 'shogun') this.scenery.cut(robot.x, robot.z, (on) => this.sfx.cityLights(on));
+    });
+
     addEventListener('resize', () => this.ui.layout());
     // Nadie quiere volver de una notificación y encontrarse muerto.
     addEventListener('blur', () => this.pause());
@@ -220,7 +225,7 @@ export class Game {
     this.effects.clear();
     this.won = this.demoOver = false;
     this.showLevel(level);
-    this.scenery.lift = 0;
+    this.scenery.reset();
     this.stage.setMood(MOODS[sectors.current.id], 1);
     rig.settle();
     // A otro nivel se llega de golpe: la cámara no cruza el vacío que hay entre los dos.
@@ -234,6 +239,10 @@ export class Game {
     this.phase = 'play';
     rig.mode = 'follow';
     rig.reveal(this.world.player.x, this.world.player.z - 3);
+    if (this.world.grid.level.id === 'barrio') {
+      this.effects.disturb(1);
+      this.sfx.jam();
+    }
     this.input.reset();
     this.input.active = true;
     this.ui.show('play');
@@ -428,7 +437,7 @@ export class Game {
     draw.end();
     effects.update(dt, real);
     this.scenery.alarm = damp(this.scenery.alarm, world.robots.boss ? 1 : 0, 2, real);
-    stage.setMood(MOODS[world.sectors.current.id], 1 - Math.exp(-1.6 * real));
+    stage.setMood(this.scenery.mood ?? MOODS[world.sectors.current.id], 1 - Math.exp((this.scenery.mood ? -3 : -1.6) * real));
     stage.rig.roam = damp(stage.rig.roam, world.sectors.guiding && !world.sectors.arrived ? 1 : 0, 1.5, real);
     stage.rig.gaze = world.robots.boss?.gaze ?? null;
     stage.rig.update(paused ? 0 : real, world.player, world.aim.point.x, world.aim.point.z);

@@ -24,6 +24,8 @@ export class PostFX {
   readonly hurtColor: IUniform<Color> = { value: new Color(1, 0.03, 0.02) };
   /** Desatura la imagen (pausa y muerte). */
   readonly fade: IUniform<number> = { value: 0 };
+  /** Interferencia: cuánta (0..1) y una semilla que cambia unas veinte veces por segundo. */
+  readonly glitch: IUniform<Vector2> = { value: new Vector2() };
   /** Luces del fotograma anterior, desenfocadas, y cuánto las devuelve un suelo mojado (0 = no hay). */
   readonly mirror: IUniform<Texture | null> = { value: null };
   readonly mirrorGain: IUniform<number> = { value: 0 };
@@ -102,21 +104,37 @@ export class PostFX {
     this.final = pass(/* glsl */ `
       uniform sampler2D tScene; uniform sampler2D tBloom;
       uniform float uBloom; uniform float uPunch; uniform float uHurt; uniform vec3 uHurtColor; uniform float uFade;
-      uniform float uAspect;
+      uniform float uAspect; uniform vec2 uGlitch;
       varying vec2 vUv;
+      float hash( float n ) { return fract( sin( n ) * 43758.5453 ); }
       void main() {
         vec2 q = vUv - 0.5;
         float r2 = dot( q, q );
-        vec3 c;
-        if ( uPunch > 0.003 ) {
-          vec2 o = q * ( uPunch * ( 0.35 + r2 ) );
-          c.r = texture2D( tScene, vUv - o ).r;
-          c.g = texture2D( tScene, vUv ).g;
-          c.b = texture2D( tScene, vUv + o ).b;
-        } else {
-          c = texture2D( tScene, vUv ).rgb;
+        vec2 uv = vUv;
+        vec2 o = q * ( uPunch * ( 0.35 + r2 ) );
+        float torn = 0.0;
+        float id = 0.0;
+        if ( uGlitch.x > 0.004 ) {
+          // Interferencia: unas franjas saltan de lado y los colores se separan.
+          float bands = 6.0 + 18.0 * hash( uGlitch.y );
+          id = floor( vUv.y * bands + hash( uGlitch.y + 3.0 ) );
+          torn = step( 1.0 - 0.5 * uGlitch.x, hash( id * 12.9 + uGlitch.y * 7.3 ) );
+          uv.x += torn * ( hash( id + uGlitch.y ) - 0.5 ) * 0.2 * uGlitch.x;
+          o.x += uGlitch.x * ( 0.003 + 0.013 * torn );
         }
-        c += texture2D( tBloom, vUv ).rgb * uBloom;
+        vec3 c;
+        if ( abs( o.x ) + abs( o.y ) > 0.0004 ) {
+          c.r = texture2D( tScene, uv - o ).r;
+          c.g = texture2D( tScene, uv ).g;
+          c.b = texture2D( tScene, uv + o ).b;
+        } else {
+          c = texture2D( tScene, uv ).rgb;
+        }
+        c += texture2D( tBloom, uv ).rgb * uBloom;
+        if ( uGlitch.x > 0.004 ) {
+          c = mix( c, c.brg * 1.25, torn * step( 0.72, hash( id * 3.7 + uGlitch.y ) ) );
+          c *= 1.0 - 0.34 * uGlitch.x * step( 0.5, fract( gl_FragCoord.y * 0.25 ) );
+        }
         c *= 1.0 - smoothstep( 0.18, 0.72, r2 ) * 0.55;
         // La viñeta de daño respeta los bordes tanto en vertical como en horizontal.
         vec2 e = abs( q ) * 2.0;
@@ -132,7 +150,7 @@ export class PostFX {
         gl_FragColor.rgb += ( n - 0.5 ) / 255.0;
       }`, {
       tScene: { value: null }, tBloom: { value: null }, uBloom: { value: 0 }, uAspect: { value: 1 },
-      uPunch: this.punch, uHurt: this.hurt, uHurtColor: this.hurtColor, uFade: this.fade,
+      uPunch: this.punch, uHurt: this.hurt, uHurtColor: this.hurtColor, uFade: this.fade, uGlitch: this.glitch,
     }, true);
 
     const g = new BufferGeometry();

@@ -352,11 +352,25 @@ export class Sfx {
       for (let i = 0; i < 6; i++) a.metal(v, 150 + i * 14, 0.5, 0.34, 0.2 + i * 0.15);
       a.tone(v, { f: 90, to: 32, at: 1.15, dur: 0.8, gain: 0.9 });
     });
-    // Sube a bordo y las turbinas cogen vueltas.
-    on('level:leave', ({ level }) => {
-      if (!level.exit) return;
+    // Sube a bordo: la nave coge vueltas; a la cápsula le saltan los pernos y sale disparada.
+    on('level:leave', ({ level: { exit } }) => {
+      if (!exit) return;
       const v = a.voice(0.7, 0, 0.45);
       [0, 7, 12, 19].forEach((s, i) => a.tone(v, { type: 'triangle', f: note(s, 440), at: i * 0.06, dur: 0.3, gain: 0.3 }));
+      if (exit.vessel.kind === 'capsula') {
+        const w = a.drive(v, 2.4);
+        a.metal(v, 210, 0.5, 0.4, 0.08);
+        a.noise(v, { filter: 'highpass', f: 3200, at: 0.14, dur: 0.3, gain: 0.3 });
+        for (const at of [0.46, 0.5, 0.55]) {
+          a.noise(v, { filter: 'highpass', f: 1500, at, dur: 0.05, gain: 0.9 });
+          a.tone(w, { f: 190, to: 50, at, dur: 0.22, gain: 0.55 });
+        }
+        a.noise(w, { filter: 'lowpass', f: 2600, to: 260, at: 0.52, dur: 2.3, gain: 0.8, attack: 0.03 });
+        a.noise(v, { filter: 'bandpass', f: 500, to: 3400, q: 0.9, at: 0.52, dur: 2, gain: 0.5, attack: 0.2 });
+        a.tone(w, { type: 'sawtooth', f: 58, to: 36, at: 0.52, dur: 2.2, gain: 0.3, attack: 0.04 });
+        a.duck(0.5, 1.6);
+        return;
+      }
       a.tone(v, { type: 'sawtooth', f: 60, to: 420, glide: 2.2, dur: 2.7, gain: 0.16, attack: 0.5 });
       a.tone(v, { type: 'sawtooth', f: 61, to: 428, glide: 2.2, dur: 2.7, gain: 0.16, attack: 0.5 });
       a.noise(v, { filter: 'bandpass', f: 240, to: 2600, q: 0.8, dur: 2.8, gain: 0.75, attack: 0.8 });
@@ -905,6 +919,33 @@ export class Sfx {
     this.a.noise(v, { filter: 'bandpass', f: 1800, to: 160, q: 0.8, dur: 2.4, gain: 0.7, attack: 0.05 });
     this.a.tone(v, { f: 220, to: 40, glide: 1.6, dur: 2, gain: 0.6, attack: 0.03 });
     [0, 7, 14, 19].forEach((s, i) => this.a.tone(v, { type: 'triangle', f: note(s, 220), at: 0.3 + i * 0.16, dur: 1.6, gain: 0.16, attack: 0.12 }));
+  }
+
+  /** Interferencia: la señal se recompone al llegar a Barrio Cero. */
+  jam(): void {
+    if (!this.a.ready) return;
+    const v = this.a.voice(0.5, 0, 0.4);
+    this.static(v, 0.5, 1);
+    this.a.tone(v, { f: 130, to: 38, dur: 0.6, gain: 0.9 });
+    this.a.tone(v, { type: 'square', f: 88, to: 880, glide: 0.3, at: 0.1, dur: 0.34, gain: 0.12 });
+  }
+
+  /** La luz de la ciudad: se va con un quejido y vuelve con un acorde que se asienta. */
+  cityLights(on: boolean): void {
+    const { a } = this;
+    if (!a.ready) return;
+    const v = a.voice(0.8, 0, 0.6);
+    const w = a.drive(v, 2);
+    if (on) {
+      for (const at of [0, 0.09, 0.2, 0.34]) a.noise(v, { filter: 'bandpass', f: rand(2600, 5200), q: 3, at, dur: 0.05, gain: 0.5 });
+      for (const s of [0, 7, 12, 16, 19]) a.tone(v, { type: 'triangle', f: note(s, 220), at: 0.15 + s * 0.018, dur: 2.2, gain: 0.16, attack: 0.3 });
+      a.tone(w, { type: 'sawtooth', f: 50, to: 100, glide: 0.5, dur: 1.6, gain: 0.16, attack: 0.1 });
+      return;
+    }
+    a.metal(v, 120, 0.7, 0.6);
+    for (const d of [-9, 0, 8]) a.tone(w, { type: 'sawtooth', f: 210, to: 24, glide: 1.5, dur: 1.7, gain: 0.2, detune: d });
+    a.noise(w, { filter: 'lowpass', f: 900, to: 60, brown: true, dur: 1.8, gain: 0.8 });
+    a.duck(0.8, 1.4);
   }
 
   record(): void {

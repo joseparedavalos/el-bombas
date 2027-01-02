@@ -95,6 +95,8 @@ export class Signs {
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
   /** 0 = barrera cerrada, 1 = puente abierto. */
   readonly gates: IUniform<number[]>;
+  /** Corriente: 1 = encendidos, 0 = apagón. */
+  readonly power: IUniform<number> = { value: 1 };
 
   private readonly position: number[] = [];
   private readonly uv: number[] = [];
@@ -156,7 +158,7 @@ export class Signs {
         #include <fog_vertex>
       }`,
       /* glsl */ `
-      uniform sampler2D tAtlas; uniform float uTime; uniform float fogNear; uniform float fogFar;
+      uniform sampler2D tAtlas; uniform float uTime; uniform float uPower; uniform float fogNear; uniform float fogFar;
       varying vec2 vUv; varying vec2 vLocal; varying vec3 vColor; varying vec3 vLook; varying float vFogDepth;
       float hash( float n ) { return fract( sin( n * 91.345 ) * 47453.5453 ); }
       void main() {
@@ -215,9 +217,9 @@ export class Signs {
           light += vColor * 0.10 * pow( 1.0 - vLocal.y, 2.0 ) * smoothstep( 0.0, 0.2, e.x );
         }
         float clear_ = 1.0 - smoothstep( fogNear, fogFar, vFogDepth );
-        gl_FragColor = vec4( light * clear_, cover * clear_ );
+        gl_FragColor = vec4( light * ( clear_ * uPower ), cover * clear_ );
       }`,
-      { ...UniformsUtils.clone(UniformsLib.fog), tAtlas: { value: this.atlas.texture(anisotropy) }, uGate: this.gates, uTime: time },
+      { ...UniformsUtils.clone(UniformsLib.fog), tAtlas: { value: this.atlas.texture(anisotropy) }, uGate: this.gates, uTime: time, uPower: this.power },
     );
     mat.fog = true;
     this.mesh = new Mesh(g, mat);

@@ -39,5 +39,11 @@ export const setText = (el: HTMLElement, text: string): void => {
   if (el.textContent !== text) el.textContent = text;
 };
 
+/** Titular que se descompone al salir: el CSS pinta dos copias rotas a partir de `data-text`. */
+export const setTitle = (el: HTMLElement, text: string): void => {
+  setText(el, text);
+  el.dataset['text'] = text;
+};
+
 /** 12345 → 12.345 (Intl no separa los millares de cuatro cifras en español). */
 export const num = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '.');

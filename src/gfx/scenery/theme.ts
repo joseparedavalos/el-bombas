@@ -85,7 +85,7 @@ export const THEMES: Record<LevelId, Theme> = {
   },
   barrio: {
     finishes: [Finish.Street, Finish.Metro, Finish.Lounge, Finish.Dance, Finish.Tar, Finish.Throne],
-    backdrop: (stage) => new Mega(stage.haze, stage.cityGlow),
+    backdrop: (stage) => new Mega(stage.haze, stage.cityGlow, stage.blackout),
     support: buildSlums,
     wet: true,
     signs: [

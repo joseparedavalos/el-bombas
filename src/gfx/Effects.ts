@@ -124,6 +124,9 @@ export class Effects {
   private readonly strikes: Strike[] = [];
   private hurt = 0;
   private punch = 0;
+  /** Interferencia en la imagen, de 0 a 1, y cuánto falta para que cambie de dibujo. */
+  private jam = 0;
+  private jamTick = 0;
   private trail = 0;
   /** Bajas muy seguidas: decide la duración del parón. */
   private recentKills = 0;
@@ -150,7 +153,12 @@ export class Effects {
     this.debris.clear();
     this.ghosts.clear();
     this.stage.lights.clear();
-    this.hurt = this.punch = this.trail = this.recentKills = 0;
+    this.hurt = this.punch = this.jam = this.trail = this.recentKills = 0;
+  }
+
+  /** La imagen se descompone un instante. Quien quita la vibración de cámara tampoco la ve. */
+  disturb(amount: number): void {
+    this.jam = Math.max(this.jam, amount * this.stage.rig.shakeScale);
   }
 
   // --------------------------------------------------------------- por evento
@@ -240,6 +248,7 @@ export class Effects {
       this.shake(0.14, r.x, r.z);
     });
     bus.on('bomb:hack', ({ bomb: b }) => {
+      this.disturb(0.35);
       this.pulse(b.x, 0.05, b.z, b.blastRadius, 0.3, 0.3, VIRUS, 1.1, 0, false);
       this.glitch(b.x, b.y, b.z, 0.45, 18, VIRUS);
       lights.flash(b.x, 0.9, b.z, VIRUS, 24, 6, 0.3);
@@ -427,6 +436,7 @@ export class Effects {
           break;
         case 'hack':
           this.glitch(r.x, r.midY + 0.9, r.z, r.boss ? 2.2 : 0.5, r.boss ? 44 : 14, r.tint);
+          if (r.boss) this.disturb(0.5);
           break;
         case 'swap':
           // Todas las figuras del corro se rompen a la vez: a ver cuál era.
@@ -486,6 +496,7 @@ export class Effects {
           break;
         case 'gong':
           this.pulse(r.x, 0.05, r.z + 4, 1, 16, 1.3, r.tint, 0.9, 0, false);
+          this.disturb(0.75);
           this.shake(0.3, r.x, r.z + 4);
           break;
         case 'grip':
@@ -521,6 +532,7 @@ export class Effects {
           lights.flash(r.x, 3, z, r.tint, 130, 16, 0.7);
           this.flow.hitStop(0.1);
           this.punch = Math.max(this.punch, 0.06);
+          this.disturb(0.7);
           this.shake(0.8, r.x, z);
           break;
         }
@@ -529,6 +541,7 @@ export class Effects {
           this.glitch(r.x, 1.2, r.z + 1, 2.4, 60, r.tint);
           for (let i = 0; i < 3; i++) this.pulse(r.x, 0.05, r.z + 1.4, 7 + i, 1, 0.5 + i * 0.22, r.tint, 0.8, 0, false);
           lights.flash(r.x, 3, r.z + 1, r.tint, 90, 16, 1);
+          this.disturb(0.4);
           this.shake(0.35, r.x, r.z);
           break;
       }
@@ -588,6 +601,7 @@ export class Effects {
       rig.addTrauma(0.28 + amount * 0.008);
       this.flow.hitStop(0.06);
       this.punch = Math.max(this.punch, 0.035);
+      this.disturb(0.2 + amount * 0.008);
     });
 
     bus.on('player:shield', ({ x, z }) => {
@@ -607,6 +621,7 @@ export class Effects {
       rig.addTrauma(0.9);
       this.flow.slowMotion(0.22, 1.5);
       this.punch = 0.08;
+      this.disturb(0.8);
     });
 
     bus.on('boss:spawn', ({ robot: r }) => rig.glanceAt(r.x, r.z, 2.2));
@@ -856,7 +871,10 @@ export class Effects {
       this.stage.lights.flash(x, 3, z, tint, 260, 24, 0.8);
       this.stage.rig.addTrauma(1);
       this.punch = 0.11;
+      if (r.kind === 'shogun') this.disturb(1);
     });
+    // Su señal se pierde a trompicones mientras la ciudad se queda a oscuras.
+    if (r.kind === 'shogun') for (const [t, k] of [[0.05, 0.6], [0.4, 0.5], [1.15, 0.6], [1.5, 0.35], [2.5, 0.45]] as const) this.after(t, () => this.disturb(k));
   }
 
   // ---------------------------------------------------------------- piezas
@@ -1077,10 +1095,17 @@ export class Effects {
 
     this.punch = damp(this.punch, 0, 12, real);
     this.hurt = damp(this.hurt, 0, 4.2, real);
+    this.jam = damp(this.jam, 0, 5, real);
+    this.jamTick -= real;
     const low = p.alive && p.hp < 30 ? 0.32 + 0.16 * Math.sin(this.world.time * 6.5) : 0;
     const danger = p.danger === 2 ? 0.3 + 0.12 * Math.sin(this.world.time * 24) : 0;
     const post = this.stage.post;
     post.punch.value = this.punch;
+    if (this.jamTick <= 0) {
+      this.jamTick = rand(0.035, 0.08);
+      post.glitch.value.y = rand(0, 40);
+    }
+    post.glitch.value.x = this.jam > 0.03 ? this.jam : 0;
     post.hurt.value = clamp(this.hurt * 0.95 + Math.max(low, danger), 0, 1);
   }
 

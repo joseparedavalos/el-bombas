@@ -14,6 +14,8 @@ import { findRuns } from './edges';
 import { Floor } from './Floor';
 import { makeFloorLayers } from './floorLayers';
 import { Liquids } from './Liquids';
+import { BLACKOUT, DAWN } from './mood';
+import type { Mood } from './mood';
 import { PROP_MODELS } from './props';
 import { Rain } from './Rain';
 import { PROP_SHADES } from './shades';
@@ -23,6 +25,9 @@ import { THEMES } from './theme';
 import type { Backdrop, Extras } from './theme';
 import { Wet } from './wet';
 
+/** Apagón (s): cuándo se va la luz, cuándo vuelve y a qué velocidad corre por la ciudad (m/s). */
+const OUTAGE = { off: 0.74, on: 2.5, spread: 130, back: 75 };
+
 /** Todo lo que se ve de un nivel y no se mueve por las reglas: distritos, puentes, fondo y sus animaciones. */
 export class Scenery {
   readonly root = new Group();
@@ -30,7 +35,10 @@ export class Scenery {
   alarm = 0;
   /** Segundos desde que despegó la nave que lleva al siguiente nivel; 0 = en tierra. */
   lift = 0;
+  /** Ambiente que se impone al del distrito: el del apagón y el de la ciudad libre. */
+  mood: Mood | null = null;
 
+  private readonly mat = new SurfaceMaterial({ color: 0x8fb0ff, strength: 0.1 });
   private readonly floor: Floor;
   private readonly backdrop: Backdrop;
   private readonly bridges: Bridges;
@@ -39,6 +47,9 @@ export class Scenery {
   private readonly wet: Wet | null;
   private readonly rain: Rain | null;
   private t = 0;
+  /** Segundos desde que se fue la luz, o -1. */
+  private dark = -1;
+  private onPower: (on: boolean) => void = () => {};
 
   /** `charge` = tensión de cada charco, tal como la lleva la simulación. */
   constructor(private readonly stage: Stage, readonly level: Level, private readonly spans: readonly Span[], charge: readonly number[], noise: Texture) {
@@ -46,7 +57,7 @@ export class Scenery {
     const theme = THEMES[level.id];
     const runs = findRuns(level);
     const mouths = findMouths(level, runs);
-    const mat = new SurfaceMaterial({ color: 0x8fb0ff, strength: 0.1 });
+    const { mat } = this;
     // Lo que lleva al nivel siguiente despega: es una pieza aparte.
     const props = level.props.filter((p) => p !== level.exit?.vessel);
 
@@ -102,8 +113,50 @@ export class Scenery {
     });
   }
 
+  /** Se va la luz de toda la ciudad desde ese punto y, al rato, vuelve. Avisa de las dos cosas cuando pasan. */
+  cut(x: number, z: number, onPower: (on: boolean) => void): void {
+    this.dark = 0;
+    this.onPower = onPower;
+    this.stage.blackout.value.set(x, z, 0, 0);
+  }
+
+  /** Deja el escenario como al llegar al nivel. */
+  reset(): void {
+    this.lift = 0;
+    this.dark = -1;
+    this.mood = null;
+    this.stage.blackout.value.set(0, 0, 0, 0);
+    this.setPower(1);
+  }
+
+  /** Corriente que llega a las luces del decorado, de 0 a 1. */
+  private setPower(v: number): void {
+    this.mat.glow = v;
+    this.signs.power.value = v;
+  }
+
+  private outage(dt: number): number {
+    if (this.dark < 0) return 1;
+    const { off, on, spread, back } = OUTAGE;
+    const was = this.dark;
+    this.dark += dt;
+    const t = this.dark;
+    if (was < off && t >= off) this.onPower(false);
+    if (was < on && t >= on) this.onPower(true);
+    const b = this.stage.blackout.value;
+    b.z = Math.max(0, t - off) * spread;
+    b.w = Math.max(0, t - on) * back;
+    this.mood = t > on ? DAWN : t > off ? BLACKOUT : null;
+    // Los tubos no se apagan ni se encienden de golpe: parpadean.
+    const flicker = Math.sin(t * 71) * Math.sin(t * 43) > 0.1 ? 1 : 0.12;
+    const v = t < off ? 1 : t < off + 0.35 ? flicker * 0.7 : t < on ? 0.04 : t < on + 0.6 ? flicker : 1;
+    this.setPower(v);
+    return v;
+  }
+
   update(dt: number): void {
     this.t += dt;
+    const power = this.outage(dt);
     const { focus } = this.stage.rig;
     this.backdrop.update(focus.x, focus.z);
     this.bridges.update(dt);
@@ -113,7 +166,7 @@ export class Scenery {
     this.wet?.update();
     this.rain?.update();
 
-    this.floor.pulse = 0.9 + 0.1 * Math.sin(this.t * 1.9);
+    this.floor.pulse = (0.9 + 0.1 * Math.sin(this.t * 1.9)) * power;
     this.floor.alarm = this.alarm * (0.55 + 0.45 * Math.sin(this.t * 5.5));
   }
 }

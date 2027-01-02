@@ -17,6 +17,11 @@ export interface Mood {
   rain?: number;
 }
 
+/** La ciudad sin corriente: solo queda la claridad de la noche. */
+export const BLACKOUT: Mood = { haze: 0x06070f, sky: 0x8c9ccc, ground: 0x0c0e1a, fill: 0.34, sun: 0xa8bcff, key: 0.75, city: 0x10131f, rain: 0.2 };
+/** Barrio Cero sin el Shogun: deja de llover y el cielo aclara. */
+export const DAWN: Mood = { haze: 0x1b1a3e, sky: 0xd2c4ff, ground: 0x3c3468, fill: 1, sun: 0xffdcc0, key: 2.3, city: 0x3fd8ff, rain: 0 };
+
 export const MOODS: Record<SectorId, Mood> = {
   plaza: { haze: 0x0b1a30, sky: 0xa4c6ff, ground: 0x1c2c44, fill: 0.85, sun: 0xdce9ff, key: 2.5, city: 0x3aa8ff },
   neon: { haze: 0x1b0d30, sky: 0xbfa0ff, ground: 0x4a1748, fill: 0.95, sun: 0xd8d0ff, key: 1.9, city: 0xff4fd0 },

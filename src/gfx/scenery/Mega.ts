@@ -1,5 +1,5 @@
 import { Group, Mesh, ShaderMaterial } from 'three';
-import type { Color, InstancedBufferGeometry } from 'three';
+import type { Color, InstancedBufferGeometry, IUniform, Vector4 } from 'three';
 import { seeded } from '../../game/math';
 import { BLOCK, HAZE, instanced, Lanes, makeSky, makeStreet, makeTraffic, NX, NZ, STREET, towerBox, WRAP } from './skyline';
 import type { Sky } from './skyline';
@@ -59,26 +59,30 @@ export class Mega {
   readonly root = new Group();
   private readonly sky: Sky;
 
-  constructor(haze: Color, glow: Color) {
+  constructor(haze: Color, glow: Color, blackout: IUniform<Vector4>) {
     this.sky = makeSky(haze, glow);
     const blocks = new Mesh(towers(), new ShaderMaterial({
-      uniforms: { ...this.sky },
+      uniforms: { ...this.sky, uBlackout: blackout },
       vertexShader: /* glsl */ `
         attribute vec4 iA; attribute vec4 iB;
-        varying vec3 vPos; varying vec3 vNor; varying vec4 vId; varying vec2 vSize; varying float vDist;
+        uniform vec4 uBlackout;
+        varying vec3 vPos; varying vec3 vNor; varying vec4 vId; varying vec2 vSize; varying float vDist; varying float vPower;
         ${WRAP}
         void main() {
           vec2 c = nearest( iA.xy );
           vec3 w = vec3( c.x + position.x * iB.x, mix( iA.z, ${STREET.toFixed(1)}, -position.y ), c.y + position.z * iB.y );
           vPos = vec3( position.x * iB.x, w.y - iA.z, position.z * iB.y );
           vNor = normal; vId = vec4( iA.w, iB.zw, iA.z ); vSize = iB.xy;
+          // Cada torre se apaga y se enciende a su tiempo, según lo lejos que esté.
+          float far = distance( c, uBlackout.xy ) + iB.z * 24.0;
+          vPower = 1.0 - step( far, uBlackout.z ) * step( uBlackout.w, far );
           vec4 mv = viewMatrix * vec4( w, 1.0 );
           vDist = -mv.z;
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
         uniform float uTime;
-        varying vec3 vPos; varying vec3 vNor; varying vec4 vId; varying vec2 vSize; varying float vDist;
+        varying vec3 vPos; varying vec3 vNor; varying vec4 vId; varying vec2 vSize; varying float vDist; varying float vPower;
         ${HAZE}
         float hash( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1030 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
         vec3 tube( float k ) {
@@ -160,6 +164,7 @@ export class Mega {
               }
             }
           }
+          c = mix( min( c, vec3( 0.03, 0.028, 0.05 ) ), c, vPower );
           gl_FragColor = vec4( veil( c, vPos.y + vId.w, vDist ), 1.0 );
         }`,
     }));
