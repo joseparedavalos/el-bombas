@@ -12,7 +12,7 @@ import { Minimap } from './Minimap';
 const ARROWS = 10;
 
 /** Cómo se llama lo que lleva al nivel siguiente. */
-const RIDE: Partial<Record<PropKind, string>> = { nave: 'SUBE A LA NAVE', capsula: 'CORRE A LA CÁPSULA' };
+const RIDE: Partial<Record<PropKind, string>> = { nave: 'SUBE A LA NAVE', escape: 'CORRE A LA CÁPSULA' };
 
 /** Marcador en partida: vida, escudo, bombas, plano, oleada, puntos, combo, destino, jefe y flechas de aviso. */
 export class Hud {

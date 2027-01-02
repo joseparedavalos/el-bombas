@@ -357,7 +357,7 @@ export class Sfx {
       if (!exit) return;
       const v = a.voice(0.7, 0, 0.45);
       [0, 7, 12, 19].forEach((s, i) => a.tone(v, { type: 'triangle', f: note(s, 440), at: i * 0.06, dur: 0.3, gain: 0.3 }));
-      if (exit.vessel.kind === 'capsula') {
+      if (exit.vessel.kind === 'escape') {
         const w = a.drive(v, 2.4);
         a.metal(v, 210, 0.5, 0.4, 0.08);
         a.noise(v, { filter: 'highpass', f: 3200, at: 0.14, dur: 0.3, gain: 0.3 });
