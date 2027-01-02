@@ -1,4 +1,4 @@
-import { Group } from 'three';
+import { Group, InstancedMesh } from 'three';
 import type { Object3D } from 'three';
 import { Bomb } from '../entities/Bomb';
 import { POWERS } from '../entities/PowerUp';
@@ -83,11 +83,23 @@ export const warmUp = async (stage: Stage, world: World, scenery: Scenery, effec
   effects.ghosts.spawn(0, 0, 0);
   effects.update(0.001, 0.001);
 
-  // También lo que queda fuera de cámara: si no, cada distrito daría un tirón al asomar.
+  // También lo que queda fuera de cámara, lo escondido (la lluvia donde no llueve)
+  // y lo que aún no ha salido (los trenes): si no, darían un tirón al asomar.
   const culled: Object3D[] = [];
+  const hidden: Object3D[] = [];
+  const empty: InstancedMesh[] = [];
   stage.scene.traverse((o) => {
     if (o.frustumCulled) culled.push(o);
     o.frustumCulled = false;
+    if (o instanceof InstancedMesh && o.count === 0) {
+      empty.push(o);
+      o.count = 1;
+    }
+  });
+  scenery.root.traverse((o) => {
+    if (o.visible) return;
+    hidden.push(o);
+    o.visible = true;
   });
 
   await Promise.race([
@@ -96,6 +108,8 @@ export const warmUp = async (stage: Stage, world: World, scenery: Scenery, effec
   ]);
   stage.render();
   for (const o of culled) o.frustumCulled = true;
+  for (const o of hidden) o.visible = false;
+  for (const o of empty) o.count = 0;
 
   stage.scene.remove(show);
   for (const m of models) releaseRobotModel(m);

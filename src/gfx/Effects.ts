@@ -89,6 +89,7 @@ const ACID = rgb(0xb8ff2e, 1.05);
 const VOLT = rgb(0x8fdcff, 1.3);
 const MAGENTA = rgb(0xff3fa8, 1.1);
 const ASH = rgb(0xff5a4a, 1.3);
+const VIRUS = rgb(ROBOTS.hacker.color, 1.2);
 const HAZE: RGB = [0.1, 0.045, 0.17];
 
 /** Lo que flota en el aire de cada distrito: segundos entre partículas (con todo el detalle). */
@@ -229,6 +230,24 @@ export class Effects {
       this.puff(Puff.Glow, b.x, b.y, b.z, 0.35, 0.8, 0.16, r.tint);
       this.pulse(r.x, 0.05, r.z, r.radius + 1.8, r.radius * 0.7, 0.3, r.tint, 0.8, 0, false);
     });
+    bus.on('bomb:bat', ({ bomb: b, robot: r }) => {
+      const s = Math.sin(r.heading);
+      const c = Math.cos(r.heading);
+      this.puff(Puff.Glow, b.x, b.y, b.z, 0.5, 1.7, 0.16, WHITE);
+      this.sparks(b.x, b.y, b.z, 20, 10, 0.45, GOLD, s * 6, 2, c * 6);
+      lights.flash(b.x, b.y + 0.5, b.z, r.tint, 34, 7, 0.22);
+      this.flow.hitStop(0.05);
+      this.shake(0.14, r.x, r.z);
+    });
+    bus.on('bomb:hack', ({ bomb: b }) => {
+      this.pulse(b.x, 0.05, b.z, b.blastRadius, 0.3, 0.3, VIRUS, 1.1, 0, false);
+      this.glitch(b.x, b.y, b.z, 0.45, 18, VIRUS);
+      lights.flash(b.x, 0.9, b.z, VIRUS, 24, 6, 0.3);
+    });
+    bus.on('bomb:free', ({ bomb: b }) => {
+      this.glitch(b.x, b.y, b.z, 0.5, 12, VIRUS);
+      this.pulse(b.x, 0.05, b.z, 0.3, b.blastRadius, 0.35, GOLD, 0.8, 0, false);
+    });
     bus.on('dome:stop', ({ robot: r, x, y, z }) => {
       this.puff(Puff.Glow, x, y, z, 0.5, 1.3, 0.2, r.tint);
       this.sparks(x, y, z, 9, 5, 0.35, r.tint);
@@ -243,11 +262,13 @@ export class Effects {
       const s = Math.sin(r.heading);
       const c = Math.cos(r.heading);
       switch (kind) {
-        case 'shoot':
-          this.puff(Puff.Glow, r.x + s * 1.7, 1.25, r.z + c * 1.7, 0.6, 1.1, 0.12, r.tint);
-          this.sparks(r.x + s * 1.7, 1.25, r.z + c * 1.7, 8, 9, 0.25, r.tint, s * 8, 0, c * 8);
-          lights.flash(r.x + s * 1.7, 1.5, r.z + c * 1.7, r.tint, 16, 6, 0.16);
+        case 'shoot': {
+          const [x, z] = [r.x + s * (r.radius + 1.15), r.z + c * (r.radius + 1.15)];
+          this.puff(Puff.Glow, x, 1.25, z, 0.6, 1.1, 0.12, r.tint);
+          this.sparks(x, 1.25, z, 8, 9, 0.25, r.tint, s * 8, 0, c * 8);
+          lights.flash(x, 1.5, z, r.tint, 16, 6, 0.16);
           break;
+        }
         case 'mortar': {
           const y = r.boss ? 2.8 : r.part ? r.midY + 0.6 : r.height + 0.3;
           this.puff(Puff.Glow, r.x, y, r.z, 0.7, 1.4, 0.16, r.tint);
@@ -390,6 +411,47 @@ export class Effects {
           this.flow.hitStop(0.09);
           this.punch = Math.max(this.punch, 0.05);
           this.shake(0.6, r.x, r.z);
+          break;
+        case 'draw':
+          // Un destello recorre la hoja.
+          this.puff(Puff.Glow, r.x - c * 0.5, 1.3, r.z + s * 0.5, 0.15, 1.1, 0.22, WHITE);
+          this.pulse(r.x, 0.05, r.z, r.radius + 1.6, r.radius * 0.5, 0.4, r.tint, 0.8, 0, false);
+          break;
+        case 'parry':
+          this.pulse(r.x, 0.05, r.z, 0.4, r.radius + 1.9, 0.3, r.tint, 1.1, 0, false);
+          break;
+        case 'rev':
+          for (let i = 0; i < 4; i++) this.smoke(r.x, 0.15, r.z, rand(-1.4, 1.4), rand(0.2, 0.7), rand(-1.4, 1.4), 0.2, 0.6, 0.45, DUST);
+          this.sparks(r.x, 0.12, r.z, 9, 6, 0.3, r.tint, -s * 3, 0.6, -c * 3);
+          break;
+        case 'hack':
+          this.glitch(r.x, r.midY + 0.9, r.z, 0.5, 14, r.tint);
+          break;
+        case 'swap':
+          // Todas las figuras del corro se rompen a la vez: a ver cuál era.
+          for (const o of this.world.robots.list) {
+            if (o !== r && !o.phantom) continue;
+            this.glitch(o.x, o.midY, o.z, 0.7, 14, o.tint);
+            this.puff(Puff.Glow, o.x, o.midY, o.z, 0.6, 1.3, 0.14, o.tint);
+          }
+          break;
+        case 'latch':
+          this.pulse(r.x, 0.05, r.z, 2.2, 0.4, 0.3, r.tint, 1.1, 0, false);
+          this.sparks(r.x, 1, r.z, 12, 5, 0.35, r.tint);
+          this.shake(0.16, r.x, r.z);
+          break;
+        case 'shake':
+          this.sparks(r.x, 1, r.z, 14, 6, 0.4, r.tint, r.vx * 0.5, 1.5, r.vz * 0.5);
+          this.pulse(r.x, 0.05, r.z, 0.3, 1.8, 0.28, r.tint, 0.9, 0, false);
+          break;
+        case 'spot':
+          this.puff(Puff.Glow, r.x, r.midY - 0.3, r.z, 0.8, 2, 0.2, r.tint);
+          break;
+        case 'alarm':
+          this.puff(Puff.Glow, r.x, r.midY, r.z, 1, 3, 0.3, RED);
+          this.pulse(r.x, 0.05, r.z, 0.5, 5, 0.5, RED, 0.9, 0, false);
+          lights.flash(r.x, r.midY, r.z, RED, 60, 13, 0.7);
+          this.shake(0.12, r.x, r.z);
           break;
       }
     });
@@ -584,6 +646,8 @@ export class Effects {
       case 'meteor': tint = ROCK; break;
       case 'bolt': tint = VOLT; break;
       case 'vertebra': tint = mixRgb(FIRE, ACID, 0.6); break;
+      case 'leech': tint = ACID; break;
+      case 'hacked': tint = VIRUS; break;
       default: tint = b.stacked > 1 ? mixRgb(FIRE, GOLD, 0.7) : FIRE;
     }
     // La cadena se va calentando: del naranja al blanco azulado.
@@ -644,6 +708,12 @@ export class Effects {
 
   private wreck(r: Robot): void {
     const tint = rgb(ROBOTS[r.kind].color, 0.9);
+    if (r.phantom) {
+      // Solo era luz: se apaga en tiras, sin chatarra.
+      this.glitch(r.x, r.midY, r.z, 0.9, 34, tint);
+      this.puff(Puff.Glow, r.x, r.midY, r.z, 1.1, 0.2, 0.25, tint);
+      return;
+    }
     const big = r.boss ? 2.4 : r.kind === 'tank' || r.kind === 'magnet' ? 1.6 : r.radius > 0.7 ? 1.3 : 1;
     const n = Math.round((r.boss ? 46 : 7 + r.radius * 7) * this.detail);
     this.debris.burst(r.x, r.midY, r.z, r.radius, n, 5.4 + big * 1.5, [STEEL, tint, DARK, STEEL]);
@@ -739,6 +809,19 @@ export class Effects {
         kind: Puff.Bit, x: x + Math.sin(a) * d, y: y + rand(0, 0.5), z: z + Math.cos(a) * d,
         vx: Math.sin(a) * rand(0, 1.6), vy: up * rand(0.4, 1.1), vz: Math.cos(a) * rand(0, 1.6),
         life: rand(0.4, 0.85), size: rand(0.045, 0.095), sizeEnd: 0.01, color, colorEnd: color, drag: 1.8,
+      });
+    }
+  }
+
+  /** Interferencia: motas que salen disparadas en horizontal, como una imagen que se rompe. */
+  private glitch(x: number, y: number, z: number, r: number, n: number, color: RGB): void {
+    for (let i = 0; i < n * this.detail; i++) {
+      const side = i % 2 ? 1 : -1;
+      const tone = chance(0.25) ? CYAN : chance(0.2) ? WHITE : color;
+      this.particles.emit({
+        kind: Puff.Bit, x: x + rand(-r, r) * 0.6, y: y + rand(-r, r), z: z + rand(-r, r) * 0.4,
+        vx: side * rand(1.5, 7), vy: rand(-0.2, 0.2), vz: rand(-0.4, 0.4),
+        life: rand(0.16, 0.42), size: rand(0.05, 0.12), sizeEnd: 0.02, color: tone, colorEnd: tone, drag: 7,
       });
     }
   }

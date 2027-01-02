@@ -13,6 +13,7 @@ import type { DrawList } from '../../gfx/DrawList';
 import { acquireRobotModel, releaseRobotModel } from '../../gfx/models/robots';
 import type { RobotModel } from '../../gfx/models/robots';
 import type { Blast } from '../../systems/BombSystem';
+import type { Bomb } from '../Bomb';
 
 const GOLD = rgb(ELITE.color);
 /** Lo que tarda en perderse de vista quien cae por un borde. */
@@ -50,6 +51,8 @@ export abstract class Robot implements Vec2 {
   dome = 0;
   /** Radio en el que atrae las bombas que pasan volando; 0 = no atrae. */
   lure = 0;
+  /** Solo es luz: no empuja a nadie y las bombas lo atraviesan (y lo deshacen). */
+  readonly phantom: boolean = false;
 
   protected readonly steer: Vec2 = { x: 0, z: 0 };
   protected flash = 0;
@@ -144,6 +147,21 @@ export abstract class Robot implements Vec2 {
 
   /** Lo que encaja su cúpula. */
   absorb(_amount: number): void {}
+
+  /** Va agarrado al jugador: solo un dash se lo quita de encima. */
+  get clinging(): boolean {
+    return false;
+  }
+
+  /** ¿Es peligroso pisar aquí por algo que haya dejado a su paso? Lo usa el autopiloto. */
+  threatens(_x: number, _z: number, _margin: number): boolean {
+    return false;
+  }
+
+  /** ¿Devuelve de un golpe esta bomba que le llega por el aire? */
+  parries(_bomb: Bomb): boolean {
+    return false;
+  }
 
   /** Lo que ocurre al morir (el Kamikaze estalla…). */
   protected onDeath(_depth: number, _chain: number): void {}
@@ -359,6 +377,22 @@ export abstract class Robot implements Vec2 {
     return true;
   }
 
+  /**
+   * Hasta dónde puede lanzarse de frente, `want` metros como mucho, para caer
+   * sobre suelo firme; 0 si no hay dónde.
+   */
+  protected lunge(want: number): number {
+    const { grid } = this.world;
+    const s = Math.sin(this.heading);
+    const c = Math.cos(this.heading);
+    const wall = grid.raycast(this.x, this.z, this.x + s * want, this.z + c * want, Mask.Leap) * want;
+    for (let d = Math.min(want, wall - 0.5); d > 1.6; d -= 0.3) {
+      if (grid.raycast(this.x + s * d, this.z + c * d, this.x + s * (d + 0.4), this.z + c * (d + 0.4), Mask.Walk) === 1
+        && !grid.hollow(this.x + s * d, this.z + c * d)) return d;
+    }
+    return 0;
+  }
+
   // ------------------------------------------------------------------ dibujo
 
   animate(dt: number): void {
@@ -400,7 +434,7 @@ export abstract class Robot implements Vec2 {
       this.drawExtra(d);
       return;
     }
-    if (!this.world.grid.hollow(this.x, this.z)) {
+    if (!this.phantom && !this.world.grid.hollow(this.x, this.z)) {
       const a = this.hidden ? 0.16 : this.flying ? 0.45 : 0.6;
       d.stains.shadow(this.x, this.z, this.radius * 1.55, a / (1 + Math.max(0, this.elevation) * 0.35));
     }

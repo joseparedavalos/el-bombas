@@ -14,6 +14,7 @@ const SAFE: Record<Robot['kind'], number> = {
   turret: 3, colossus: 5.6, hydra: 5.2, mothership: 4.4,
   splitter: 3.8, shard: 2.4, bomber: 3.2, drill: 3.2, tesla: 2.6, aegis: 3.9, magnet: 3.8, titan: 5.6, leviathan: 4.2,
   vertebra: 2.4, stinger: 2,
+  ronin: 4.4, biker: 2.6, hacker: 2.6, mirage: 3, echo: 1, leech: 4, watcher: 1,
 };
 
 /**
@@ -68,6 +69,7 @@ export class Autopilot {
       this.moveX = bx;
       this.moveZ = bz;
       if (reach > 2 && best < here - 3) out.dash = true;
+      if (p.dashCooldown === 0 && world.robots.list.some((r) => r.clinging)) out.dash = true;
     }
     out.moveX += (this.moveX - out.moveX) * Math.min(1, dt * 12);
     out.moveZ += (this.moveZ - out.moveZ) * Math.min(1, dt * 12);
@@ -90,12 +92,15 @@ export class Autopilot {
       if (r.part && (!r.active || r.midY > 2.8)) continue;
       const gap = SAFE[r.kind] - (Math.hypot(r.x - x, r.z - z) - r.radius);
       if (gap > 0) c += gap * 2.4;
+      if (r.threatens(x, z, 0.3)) c += 8;
     }
     for (const b of world.bombs.list) {
       const armed = b.armed ? Math.hypot(b.x - x, b.z - z) : Math.hypot(b.toX - x, b.toZ - z);
       if (armed < b.blastRadius + 0.35) c += b.fuse < 1.4 ? 14 : 5;
     }
     if (world.hazards.threatens(x, z, 0.55)) c += 12;
+    if (world.puddles.threatens(x, z) || world.panels.threatens(x, z)) c += 9;
+    if (world.trains.threatens(x, z, 0.5)) c += 16;
     for (const m of world.mines.list) if (Math.hypot(m.x - x, m.z - z) < 2.3) c += m.fuse >= 0 ? 13 : 6;
     for (const s of world.shots.list) {
       if (distToSegment(x, z, s.x, s.z, s.x + s.vx * 0.55, s.z + s.vz * 0.55) < 0.85) c += 7;

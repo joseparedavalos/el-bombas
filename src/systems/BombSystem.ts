@@ -1,6 +1,6 @@
 import { Bomb, BombState } from '../entities/Bomb';
 import type { Robot } from '../entities/robots/Robot';
-import { BOMB } from '../game/config';
+import { BOMB, HACK, ROBOTS } from '../game/config';
 import { Solid } from '../game/level';
 import { Mask } from '../game/MapGrid';
 import { angleDelta, clamp, clamp01, invLerp, lerp, distToSegment } from '../game/math';
@@ -11,7 +11,7 @@ import { mixRgb, rgb } from '../gfx/color';
 import type { DrawList } from '../gfx/DrawList';
 
 export type BlastKind =
-  | 'bomb' | 'mega' | 'barrel' | 'kamikaze' | 'mine' | 'charge' | 'meteor' | 'bolt' | 'vertebra' | 'boss';
+  | 'bomb' | 'mega' | 'hacked' | 'barrel' | 'kamikaze' | 'leech' | 'mine' | 'charge' | 'meteor' | 'bolt' | 'vertebra' | 'boss';
 
 /** Explosiones que son cosa del jugador: si le alcanzan, es culpa suya. */
 const OWN: readonly BlastKind[] = ['bomb', 'mega', 'barrel'];
@@ -51,6 +51,7 @@ const AMBER = rgb(0xffa51c);
 const RED = rgb(0xff1f2a, 1.2);
 const PINK = rgb(0xff48d0);
 const HOT = rgb(0xfff0b0, 1.2);
+const VIRUS = rgb(ROBOTS.hacker.color, 1.15);
 
 /** Al acumular bombas en un robot el anillo crece para seguir siendo exacto. */
 const stackScale = (n: number): number => Math.min(1.4, 1 + 0.13 * (n - 1));
@@ -136,6 +137,8 @@ export class BombSystem {
     this.world.bus.emit('bomb:detonate', { count: live.length });
     const armed: Bomb[] = [];
     for (const b of live) {
+      // Si la hace estallar él, vuelve a ser su bomba.
+      b.thief = null;
       if (b.armed) armed.push(b);
       else b.detonateOnLand = true;
     }
@@ -190,6 +193,7 @@ export class BombSystem {
         continue;
       }
       if (b.state === BombState.Armed) this.settle(b, dt);
+      if (b.thief && b.armed) this.prowl(b, dt);
       if (b.state === BombState.Lost) {
         this.sink(b, dt);
         continue;
@@ -274,7 +278,61 @@ export class BombSystem {
     return false;
   }
 
+  /** Un Ronin la devuelve de un tajo, con la mecha corta, a los pies de quien la lanzó. */
+  private batted(b: Bomb): boolean {
+    if (b.mega || b.lured) return false;
+    for (const r of this.world.robots.list) {
+      if (!r.active || !r.parries(b)) continue;
+      const p = this.world.player;
+      const dist = Math.hypot(p.x - b.x, p.z - b.z);
+      b.lured = true;
+      b.target = null;
+      b.fromX = b.x;
+      b.fromY = b.y;
+      b.fromZ = b.z;
+      b.toX = p.x;
+      b.toZ = p.z;
+      b.flight = 0;
+      b.flightTime = clamp(dist / 15, 0.2, 0.6);
+      b.arc = 0.5 + dist * 0.16;
+      b.fuse = Math.min(b.fuse, BOMB.returned);
+      this.world.bus.emit('bomb:bat', { bomb: b, robot: r });
+      return true;
+    }
+    return false;
+  }
+
+  /** La piratea un Hacker: a partir de ahora persigue al jugador. */
+  hijack(b: Bomb, by: Robot): void {
+    b.thief = by;
+    b.fuse = HACK.fuse;
+    this.world.bus.emit('bomb:hack', { bomb: b, robot: by });
+  }
+
+  /** Bomba pirateada: rueda hacia el jugador mientras viva quien la maneja. */
+  private prowl(b: Bomb, dt: number): void {
+    const { player: p, grid, bus } = this.world;
+    if (!b.thief!.able || b.host) {
+      b.thief = null;
+      bus.emit('bomb:free', { bomb: b });
+      return;
+    }
+    const dx = p.x - b.x;
+    const dz = p.z - b.z;
+    const l = Math.hypot(dx, dz);
+    b.cell = -1;
+    if (b.y > 0.25 || l < 0.3 || !p.alive || p.away) return;
+    b.x += (dx / l) * HACK.speed * dt;
+    b.z += (dz / l) * HACK.speed * dt;
+    grid.resolve(b, 0.28);
+    b.fromX = b.x;
+    b.fromZ = b.z;
+    b.mesh.position.set(b.x, b.y, b.z);
+    b.mesh.rotation.set(b.age * 9, Math.atan2(dx, dz), 0, 'YXZ');
+  }
+
   private fly(b: Bomb, dt: number): void {
+    if (this.batted(b)) return;
     this.bend(b);
     if (b.target) {
       if (b.target.active) {
@@ -298,6 +356,10 @@ export class BombSystem {
     for (const r of this.world.robots.list) {
       if (!r.active) continue;
       const near = Math.hypot(r.x - b.x, r.z - b.z) < r.radius + 0.2;
+      if (r.phantom) {
+        if (near) r.kill(0, 0);
+        continue;
+      }
       if ((near && t > 0.1 && b.y < r.midY + r.height * 0.55) || (t >= 1 && r === b.target)) {
         this.stick(b, r);
         return;
@@ -315,7 +377,7 @@ export class BombSystem {
       } else this.land(b, top + 0.2, 'block');
     } else if (t >= 1) {
       if (grid.hollow(b.x, b.z)) this.lose(b);
-      else this.land(b, 0.2, 'ground');
+      else this.land(b, Math.max(0.2, b.y), 'ground');
     }
   }
 
@@ -396,6 +458,7 @@ export class BombSystem {
 
   private explode(b: Bomb): void {
     const host = b.host;
+    const hacked = b.thief !== null;
     let stacked = 1;
     let mega = b.mega;
     let hostDamage = b.damage * BOMB.stuckBonus;
@@ -418,14 +481,14 @@ export class BombSystem {
     }
     this.release(b);
     this.blast({
-      kind: mega ? 'mega' : 'bomb',
+      kind: hacked ? 'hacked' : mega ? 'mega' : 'bomb',
       x: b.x, y: b.y, z: b.z,
       radius: b.blastRadius,
       damage,
       depth: b.depth,
       chain: b.chain,
       host, hostDamage, stacked,
-      playerDamage: BOMB.selfDamage,
+      playerDamage: hacked ? HACK.damage : BOMB.selfDamage,
     });
   }
 
@@ -539,6 +602,7 @@ export class BombSystem {
     b.state = BombState.Dead;
     b.host = null;
     b.target = null;
+    b.thief = null;
     b.mesh.visible = false;
     const i = this.list.indexOf(b);
     if (i >= 0) this.list.splice(i, 1);
@@ -551,7 +615,7 @@ export class BombSystem {
     const t = this.world.time;
     const p = this.world.player;
     for (const b of this.list) {
-      const lamp = b.mega ? PINK : b.fuse < BOMB.urgent ? RED : AMBER;
+      const lamp = b.thief ? VIRUS : b.mega ? PINK : b.fuse < BOMB.urgent ? RED : AMBER;
       if (b.state !== BombState.Armed) {
         d.glows.add(b.x, b.y, b.z, 0.85, lamp, 1.1);
         if (!this.world.grid.hollow(b.x, b.z)) d.stains.shadow(b.x, b.z, 0.32, 0.4);
@@ -576,11 +640,16 @@ export class BombSystem {
         color = mixRgb(color, HOT, 0.16 + 0.14 * Math.sin(t * 12));
         pulse = 0.22 + 0.1 * Math.sin(t * 12);
       }
+      if (b.thief) {
+        // Pirateada: magenta y a tirones, como una señal con interferencias.
+        color = VIRUS;
+        pulse = 0.3 + 0.5 * Math.abs(Math.sin(t * 23) * Math.sin(t * 7.3));
+      }
       if (b.triggerAt >= 0) pulse = 1;
       // Si el jugador está dentro, el relleno avisa aunque quede mecha.
       const inside = p.alive && Math.hypot(p.x - b.x, p.z - b.z) < b.blastRadius;
       if (inside && !urgent) pulse = Math.max(pulse, 0.2 + 0.12 * Math.sin(t * 9));
-      d.markers.ring(Mark.Bomb, b.x, b.z, b.blastRadius, color, 1, frac, pulse);
+      d.markers.ring(Mark.Bomb, b.x, b.z, b.blastRadius, color, 1, b.thief ? clamp01(b.fuse / HACK.fuse) : frac, pulse);
     }
   }
 }

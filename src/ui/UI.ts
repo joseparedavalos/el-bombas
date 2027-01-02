@@ -1,4 +1,5 @@
 import { POWERS } from '../entities/PowerUp';
+import { ROBOTS } from '../game/config';
 import { LEVELS, Tile, turnOf, waveName } from '../game/level';
 import type { LevelId, LiquidKind, SectorId, Turn } from '../game/level';
 import type { Best } from '../game/storage';
@@ -378,7 +379,10 @@ export class UI {
       if (kind === 'stun') texts.spawn('¡ATURDIDO!', 'overload', robot.x, robot.height + 1, robot.z);
       else if (kind === 'shatter') texts.spawn('¡CÚPULA ROTA!', 'overload', robot.x, 3.4, robot.z, 1.1);
       else if (kind === 'bare') texts.spawn('¡CORAZA ABIERTA!', 'overload', robot.x, robot.midY + 1.8, robot.z, 1.25);
+      else if (kind === 'alarm') texts.spawn('¡ALARMA!', 'bad', robot.x, robot.midY + 1, robot.z, 1.15);
     });
+    on('bomb:bat', ({ bomb: b }) => texts.spawn('¡DEVUELTA!', 'bad', b.x, b.y + 1, b.z, 1.1));
+    on('bomb:hack', ({ bomb: b }) => texts.spawn('¡PIRATEADA!', 'power', b.x, 1.1, b.z).el.style.setProperty('--tint', css(ROBOTS.hacker.color)));
     on('dome:stop', ({ x, y, z }) => {
       if (this.world.time - this.lastDome < 0.8) return;
       this.lastDome = this.world.time;

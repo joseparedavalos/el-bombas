@@ -22,6 +22,12 @@ const WHO: Partial<Record<RobotKind, readonly [name: string, tip: string]>> = {
   tesla: ['TESLA', 'Van en pareja: no cruces su arco.'],
   aegis: ['ÉGIDA', 'Su cúpula para bombas: entra en ella.'],
   magnet: ['IMÁN', 'Atrae tus bombas: aprovecha y apila.'],
+  ronin: ['RONIN', 'Devuelve la primera: lánzale dos.'],
+  leech: ['PARÁSITO', 'Si se te agarra, sacúdetelo con DASH.'],
+  biker: ['MOTORISTA', 'Su estela quema. Ponle bombas delante.'],
+  hacker: ['HACKER', 'Roba tus bombas: detónalas tú antes.'],
+  mirage: ['ESPEJISMO', 'Solo el de verdad tiene sombra.'],
+  watcher: ['VIGÍA', 'No te pares bajo su foco.'],
 };
 const SECONDS = 3.6;
 

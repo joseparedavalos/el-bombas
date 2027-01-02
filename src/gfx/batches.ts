@@ -21,9 +21,9 @@ const quad = (y0: number): BufferGeometry => {
   return g;
 };
 
-/** Reloj de shaders compartido por todos los efectos (tiempo de juego). */
 /** Negras que lleva la música: lo que baila (pista, altavoces, focos) va con ella. */
 export const fxBeat: IUniform<number> = { value: 0 };
+/** Reloj de shaders compartido por todos los efectos (tiempo de juego). */
 export const fxTime: IUniform<number> = { value: 0 };
 
 export const premultiplied = (
@@ -141,6 +141,8 @@ export const enum Mark {
   Guide = 10,
   /** Panel cuadrado del suelo. progress 0→1 = tiempo hasta la descarga, extra = corriente. */
   Tile = 11,
+  /** Foco de un Vigía. progress = lo cerca que está de dar la alarma. */
+  Spot = 12,
 }
 
 export class Markers extends Batch {
@@ -255,6 +257,15 @@ export class Markers extends Batch {
           light = mix( light, inner * ( 0.5 + web * 1.9 ) + frame * 0.8, vK.z );
           col = mix( col, mix( col, vec3( 1.0 ), 0.5 * web ), vK.z );
           cover = inner * 0.22;
+        } else if ( style == 12 ) {
+          // Foco: un charco de luz con el borde marcado y una mira que se va cerrando.
+          light = inside * ( 0.2 + 0.16 * smoothstep( 1.0, 0.0, d ) );
+          light += line( d - ( 1.0 - 0.04 * m ), 0.04 * m, aa ) * 1.3;
+          float seg = smoothstep( 0.3, 0.34, abs( fract( turn * 4.0 + uTime * 0.12 ) - 0.5 ) );
+          float shut = 1.0 - 0.72 * vK.y;
+          light += line( d - shut * 0.86, 0.045 * m, aa ) * seg * ( 0.5 + 1.1 * vK.y ) * inside;
+          light += inside * step( d, vK.y ) * 0.2 * vK.y;
+          cover = inside * 0.1;
         } else {
           // Punta de flecha hacia delante, con un eco más tenue detrás.
           float tip = vP.y + abs( vP.x ) * 0.95;
@@ -310,21 +321,30 @@ export type RGB = readonly [number, number, number];
 
 // ----------------------------------------------------------------------- rayos
 
-export const enum Beam { Laser = 0, Bolt = 1, Warning = 2 }
+export const enum Beam {
+  Laser = 0,
+  Bolt = 1,
+  Warning = 2,
+  /** Haz de un foco: se abre desde un punto hasta `width`. */
+  Cone = 3,
+  /** Muro de luz en pie: `width` es la mitad de su altura. */
+  Wall = 4,
+}
 
 export class Beams extends Batch {
   constructor() {
-    super(quad(0), 192, [['iA', 4], ['iB', 4], ['iC', 4]], premultiplied(
+    super(quad(0), 256, [['iA', 4], ['iB', 4], ['iC', 4]], premultiplied(
       /* glsl */ `
       attribute vec4 iA; attribute vec4 iB; attribute vec4 iC;
       varying vec2 vP; varying vec4 vColor; varying float vLen; varying float vStyle;
       void main() {
         vec3 dir = iB.xyz - iA.xyz;
         vec3 p = iA.xyz + dir * position.y;
-        vec3 side = normalize( cross( dir, cameraPosition - p ) );
-        p += side * ( position.x * iA.w );
+        float style = floor( iC.w );
+        vec3 side = style == 4.0 ? vec3( 0.0, 1.0, 0.0 ) : normalize( cross( dir, cameraPosition - p ) );
+        p += side * ( position.x * iA.w * ( style == 3.0 ? mix( 0.1, 1.0, position.y ) : 1.0 ) );
         vP = position.xy; vLen = length( dir );
-        vColor = vec4( iC.rgb, iB.w ); vStyle = iC.w;
+        vColor = vec4( iC.rgb, iB.w * mix( fract( iC.w ) / 0.9, 1.0, position.y ) ); vStyle = style;
         gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 );
       }`,
       /* glsl */ `
@@ -342,6 +362,17 @@ export class Beams extends Batch {
           a *= smoothstep( 0.0, 0.03, vP.y );
         } else if ( vStyle < 1.5 ) {
           a *= vP.y * vP.y;
+        } else if ( vStyle > 3.5 ) {
+          // Filo arriba, brasas abajo y unas líneas que corren por dentro.
+          float h = vP.x * 0.5 + 0.5;
+          float rim = exp( -pow( ( h - 0.93 ) * 17.0, 2.0 ) ) * 2.1;
+          float body = 0.3 + 0.3 * ( 1.0 - h ) + 0.2 * step( 0.55, fract( h * 5.0 - uTime * 0.9 ) ) + 0.16 * sin( along * 5.0 + uTime * 14.0 );
+          gl_FragColor = vec4( ( mix( vColor.rgb, hot, 0.4 ) * rim + vColor.rgb * body * 1.5 ) * a * step( h, 0.985 ), 0.3 * a );
+          return;
+        } else if ( vStyle > 2.5 ) {
+          float fan = smoothstep( 1.0, 0.45, x );
+          gl_FragColor = vec4( vColor.rgb * fan * a * mix( 1.0, 0.34, vP.y ) * ( 0.9 + 0.1 * sin( along * 2.0 - uTime * 3.0 ) ), 0.0 );
+          return;
         } else {
           a *= 0.35 + 0.65 * smoothstep( 0.35, 0.5, abs( fract( along * 1.4 - uTime * 3.5 ) - 0.5 ) * 2.0 );
         }
@@ -350,16 +381,17 @@ export class Beams extends Batch {
     ), 6);
   }
 
+  /** `tail` = opacidad en el arranque respecto a la del final. */
   line(
     style: Beam, ax: number, ay: number, az: number, bx: number, by: number, bz: number,
-    width: number, color: RGB, alpha: number,
+    width: number, color: RGB, alpha: number, tail = 1,
   ): void {
     const o = this.slot();
     if (o < 0) return;
     const d = this.data;
     d[o] = ax; d[o + 1] = ay; d[o + 2] = az; d[o + 3] = width;
     d[o + 4] = bx; d[o + 5] = by; d[o + 6] = bz; d[o + 7] = alpha;
-    d[o + 8] = color[0]; d[o + 9] = color[1]; d[o + 10] = color[2]; d[o + 11] = style;
+    d[o + 8] = color[0]; d[o + 9] = color[1]; d[o + 10] = color[2]; d[o + 11] = style + 0.9 * Math.min(1, tail);
   }
 }
 

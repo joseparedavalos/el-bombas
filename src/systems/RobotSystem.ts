@@ -4,6 +4,7 @@ import { rand } from '../game/math';
 import type { World } from '../game/World';
 import type { DrawList } from '../gfx/DrawList';
 import { Aegis } from '../entities/robots/Aegis';
+import { Biker } from '../entities/robots/Biker';
 import { Bomber } from '../entities/robots/Bomber';
 import type { Boss } from '../entities/robots/Boss';
 import { Colossus } from '../entities/robots/Colossus';
@@ -11,14 +12,18 @@ import { Cyborg } from '../entities/robots/Cyborg';
 import { Drill } from '../entities/robots/Drill';
 import { Drone } from '../entities/robots/Drone';
 import { Ghost } from '../entities/robots/Ghost';
+import { Hacker } from '../entities/robots/Hacker';
 import { Hound } from '../entities/robots/Hound';
 import { Hydra } from '../entities/robots/Hydra';
 import { Kamikaze } from '../entities/robots/Kamikaze';
+import { Leech } from '../entities/robots/Leech';
 import { Leviathan } from '../entities/robots/Leviathan';
 import { Magnet } from '../entities/robots/Magnet';
 import { Medic } from '../entities/robots/Medic';
+import { Mirage } from '../entities/robots/Mirage';
 import { Mothership } from '../entities/robots/Mothership';
 import type { Robot } from '../entities/robots/Robot';
+import { Ronin } from '../entities/robots/Ronin';
 import { Sniper } from '../entities/robots/Sniper';
 import { Spider } from '../entities/robots/Spider';
 import { Shard, Splitter } from '../entities/robots/Splitter';
@@ -26,11 +31,13 @@ import { Tank } from '../entities/robots/Tank';
 import { Tesla } from '../entities/robots/Tesla';
 import { Titan } from '../entities/robots/Titan';
 import { Turret } from '../entities/robots/Turret';
+import { Watcher } from '../entities/robots/Watcher';
 
 const MINIONS: Record<MinionKind, new (w: World, x: number, z: number, elite: boolean, hp: number) => Robot> = {
   drone: Drone, kamikaze: Kamikaze, sniper: Sniper, tank: Tank,
   hound: Hound, spider: Spider, cyborg: Cyborg, medic: Medic, ghost: Ghost, turret: Turret,
   splitter: Splitter, shard: Shard, bomber: Bomber, drill: Drill, tesla: Tesla, aegis: Aegis, magnet: Magnet,
+  ronin: Ronin, biker: Biker, hacker: Hacker, mirage: Mirage, leech: Leech, watcher: Watcher,
 };
 const BOSSES: Record<BossKind, new (w: World, x: number, z: number, hp: number) => Boss> = {
   colossus: Colossus, hydra: Hydra, mothership: Mothership, titan: Titan, leviathan: Leviathan,
@@ -123,11 +130,11 @@ export class RobotSystem {
     for (let i = 0; i < l.length; i++) {
       const a = l[i]!;
       // Lo que pasa muy por encima no empuja a nadie.
-      if (!a.active || a.midY > 2.8) continue;
+      if (!a.active || a.phantom || a.midY > 2.8) continue;
       for (let j = i + 1; j < l.length; j++) {
         const b = l[j]!;
         // El cuerpo de un jefe se ordena solo.
-        if (!b.active || b.midY > 2.8 || ((a.part || a.boss) && (b.part || b.boss))) continue;
+        if (!b.active || b.phantom || b.midY > 2.8 || ((a.part || a.boss) && (b.part || b.boss))) continue;
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const min = (a.radius + b.radius) * 1.06;

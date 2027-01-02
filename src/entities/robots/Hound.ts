@@ -1,5 +1,4 @@
 import { chance, clamp01, damp, rand } from '../../game/math';
-import { Mask } from '../../game/MapGrid';
 import type { World } from '../../game/World';
 import type { DrawList } from '../../gfx/DrawList';
 import { Robot } from './Robot';
@@ -103,16 +102,7 @@ export class Hound extends Robot {
 
   /** Longitud del salto: un poco más allá del jugador, siempre que haya dónde caer. */
   private landing(): number {
-    const { grid } = this.world;
-    const s = Math.sin(this.heading);
-    const c = Math.cos(this.heading);
-    const want = Math.min(LEAP_MAX, this.distToPlayer() + 1.3);
-    const wall = grid.raycast(this.x, this.z, this.x + s * want, this.z + c * want, Mask.Leap) * want;
-    for (let d = Math.min(want, wall - 0.5); d > 1.6; d -= 0.3) {
-      if (grid.raycast(this.x + s * d, this.z + c * d, this.x + s * (d + 0.4), this.z + c * (d + 0.4), Mask.Walk) === 1
-        && !grid.hollow(this.x + s * d, this.z + c * d)) return d;
-    }
-    return 0;
+    return this.lunge(Math.min(LEAP_MAX, this.distToPlayer() + 1.3));
   }
 
   protected override onRecall(): void {

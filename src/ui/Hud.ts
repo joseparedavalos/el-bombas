@@ -165,13 +165,16 @@ export class Hud {
     this.goalArrow.style.opacity = distance < 0 ? '.35' : '1';
   }
 
-  /** Aviso sobre el protagonista cuando está dentro de su propia explosión. */
+  /** Aviso sobre el protagonista cuando está dentro de su propia explosión o lleva algo agarrado. */
   private updateAlert(): void {
     const p = this.world.player;
-    this.alert.classList.toggle('on', p.danger > 0 && p.alive);
-    if (p.danger === 0) return;
-    this.alert.classList.toggle('now', p.danger === 2);
-    setText(this.alertText, p.danger === 2 ? '¡SAL DE AHÍ!' : 'EN TU RADIO');
+    // Un Parásito a la espalda corre más prisa que cualquier otra cosa.
+    const stuck = this.world.robots.list.some((r) => r.clinging);
+    const on = p.alive && (stuck || p.danger > 0);
+    this.alert.classList.toggle('on', on);
+    if (!on) return;
+    this.alert.classList.toggle('now', stuck || p.danger === 2);
+    setText(this.alertText, stuck ? '¡DASH!' : p.danger === 2 ? '¡SAL DE AHÍ!' : 'EN TU RADIO');
     const s = this.stage.toScreen(p.x, 2.35, p.z);
     this.alert.style.transform = `translate3d(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
   }
@@ -185,7 +188,7 @@ export class Hud {
     let i = 0;
     for (const r of this.world.robots.list) {
       if (i >= ARROWS) break;
-      if (r.part) continue;
+      if (r.part && !r.phantom) continue;
       const s = this.stage.toScreen(r.x, 0.8, r.z);
       if (s.x > 6 && s.x < w - 6 && s.y > 40 && s.y < hgt - 6) continue;
       const x = clamp(s.x, mx, w - mx);

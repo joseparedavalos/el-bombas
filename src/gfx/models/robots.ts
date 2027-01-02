@@ -17,6 +17,10 @@ import {
   vertebraHull,
 } from './orbital';
 import { ROBOT_SHADES, castShade, sewShade } from './shades';
+import {
+  bikerHull, hackerArm, hackerHull, hackerRing, leechHull, mirageHull, mirageTail, roninArm, roninLeg, roninTorso, watcherHull,
+  watcherLens,
+} from './slum';
 
 type Draw = (k: Kit) => void;
 
@@ -348,6 +352,7 @@ const MODEL_SCALE: Record<RobotKind, number> = {
   // El Divisor y su fragmento ruedan: su tamaño lo fija la simulación.
   splitter: 1, shard: 1, bomber: 1.1, drill: 1.1, tesla: 1.05, aegis: 1.12, magnet: 1.14, titan: 1, leviathan: 1.06,
   vertebra: 1.04, stinger: 1.04,
+  ronin: 1.14, biker: 1.08, hacker: 1.12, mirage: 1.1, echo: 1.1, leech: 1.15, watcher: 1.12,
 };
 
 const build = (kind: RobotKind): RobotModel => {
@@ -366,7 +371,8 @@ const build = (kind: RobotKind): RobotModel => {
     m.position.set(...at);
     if (mirrored) m.scale.x = -1;
     // Los jefes salen de uno en uno: su sombra es la del modelo completo.
-    if (key in ROBOT_SHADES) castShade(m);
+    if (kind === 'echo') m.castShadow = false;
+    else if (key in ROBOT_SHADES) castShade(m);
     else m.castShadow = isBossKind(kind);
     parent.add(m);
     parts[name] = m;
@@ -454,6 +460,34 @@ const build = (kind: RobotKind): RobotModel => {
       add('legL', 'magnetLeg', magnetLeg, [0.27, 0.71, 0], frame, [-0.72, -0.1, 0.4]);
       add('legR', 'magnetLeg', magnetLeg, [-0.27, 0.71, 0], frame, [-0.72, -0.1, 0.4], true);
       add('torso', 'magnetTorso', magnetTorso, [0, 0.72, 0]);
+      break;
+    case 'ronin':
+      add('legL', 'roninLeg', roninLeg, [0.13, 0.94, 0], frame, [-0.95, -0.2, 0.4]);
+      add('legR', 'roninLeg', roninLeg, [-0.13, 0.94, 0], frame, [-0.95, -0.2, 0.4], true);
+      add('torso', 'roninTorso', roninTorso, [0, 0.98, 0]);
+      add('armR', 'roninArm', roninArm, [-0.42, 0.5, 0], parts.torso);
+      break;
+    case 'biker':
+      add('hull', 'bikerHull', bikerHull, [0, 0, 0], body, [0, 0.6, 0.4]);
+      break;
+    case 'hacker':
+      add('hull', 'hackerHull', hackerHull, [0, 0, 0], body, [0, 0.6, 0.45]);
+      add('armR', 'hackerArm', hackerArm, [-0.37, 1.16, 0]);
+      add('ring', 'hackerRing', hackerRing, [0, 1.12, 0]);
+      break;
+    case 'mirage':
+    case 'echo':
+      // Siempre en modo transparente, el de verdad también: que no se distingan por eso.
+      mat.transparent = true;
+      add('hull', 'mirageHull', mirageHull, [0, 0, 0], body, [0, 0.5, 0.35]);
+      add('tail', 'mirageTail', mirageTail, [0, 0.82, -0.2]);
+      break;
+    case 'leech':
+      add('hull', 'leechHull', leechHull);
+      break;
+    case 'watcher':
+      add('hull', 'watcherHull', watcherHull);
+      add('turret', 'watcherLens', watcherLens, [0, -0.16, 0.16]);
       break;
     case 'colossus':
     case 'titan': {

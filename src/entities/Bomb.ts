@@ -38,7 +38,7 @@ export class Bomb {
   flightTime = 1;
   arc = 0;
   target: Robot | null = null;
-  /** Un Imán ya le ha torcido el vuelo. */
+  /** Un Imán ya le ha torcido el vuelo, o un Ronin la ha devuelto: no se la disputan. */
   lured = false;
 
   // --- adhesión: desplazamiento en el sistema local del robot
@@ -50,6 +50,9 @@ export class Bomb {
   cell = -1;
   /** Velocidad de caída al abismo. */
   sinking = 0;
+
+  /** El Hacker que la maneja, si la han pirateado. */
+  thief: Robot | null = null;
 
   // --- detonación
   triggerAt = -1;
@@ -78,6 +81,7 @@ export class Bomb {
     this.flight = 0;
     this.host = null;
     this.target = null;
+    this.thief = null;
     this.lured = false;
     this.cell = -1;
     this.triggerAt = -1;

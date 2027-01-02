@@ -9,7 +9,8 @@ import type { Bridge, Level, Puddle, Sector, Track } from './level';
 export type AlertKind =
   | 'aim' | 'lock' | 'shoot' | 'arm' | 'tick' | 'windup' | 'slam' | 'charge' | 'stun' | 'mortar' | 'burst' | 'summon'
   | 'crouch' | 'leap' | 'dodge' | 'lay' | 'heal' | 'cloak' | 'reveal' | 'slash' | 'beam'
-  | 'roll' | 'split' | 'dig' | 'erupt' | 'spark' | 'arc' | 'dome' | 'shatter' | 'pull' | 'dive' | 'breach' | 'roar' | 'bare';
+  | 'roll' | 'split' | 'dig' | 'erupt' | 'spark' | 'arc' | 'dome' | 'shatter' | 'pull' | 'dive' | 'breach' | 'roar' | 'bare'
+  | 'draw' | 'parry' | 'rev' | 'hack' | 'swap' | 'latch' | 'shake' | 'spot' | 'alarm';
 
 /**
  * La simulación solo emite hechos; efectos, audio, puntuación e interfaz
@@ -29,6 +30,11 @@ export interface GameEvents {
   'overload': { count: number; robot: Robot };
   /** Un Imán le tuerce el vuelo. */
   'bomb:lure': { bomb: Bomb; robot: Robot };
+  /** Un Ronin la devuelve de un tajo. */
+  'bomb:bat': { bomb: Bomb; robot: Robot };
+  /** Un Hacker se hace con ella, y deja de tenerla si cae antes de que estalle. */
+  'bomb:hack': { bomb: Bomb; robot: Robot };
+  'bomb:free': { bomb: Bomb };
   /** Una cúpula para la bomba, o encaja una explosión. */
   'dome:stop': { robot: Robot; x: number; y: number; z: number };
   'dome:hit': { robot: Robot };

@@ -1,6 +1,6 @@
 import { PLAYER, WAVES } from '../game/config';
 import type { BossKind, MinionKind, RobotKind } from '../game/config';
-import { firstWave } from '../game/level';
+import { firstWave, turnOf } from '../game/level';
 import type { Level, SectorId } from '../game/level';
 import { chance, clamp, pick, rand, shuffle } from '../game/math';
 import type { World } from '../game/World';
@@ -18,6 +18,7 @@ const LETTER: Record<string, Recruit> = {
   d: 'drone', k: 'kamikaze', s: 'sniper', t: 'tank',
   h: 'hound', p: 'spider', c: 'cyborg', m: 'medic', g: 'ghost', u: 'turret',
   v: 'splitter', b: 'bomber', l: 'drill', e: 'tesla', a: 'aegis', i: 'magnet',
+  r: 'ronin', y: 'biker', j: 'hacker', x: 'mirage', w: 'leech', z: 'watcher',
 };
 
 /**
@@ -36,6 +37,11 @@ const SCRIPT: Record<number, readonly string[]> = {
   11: ['ll', 'ee', 'lkkk', 'eelv', 'vcch'],
   13: ['acc', 'bbg', 'ass', 'avvb', 'ggld'],
   14: ['ihh', 'lli', 'Vaee', 'iBbv', 'eekkc'],
+  // Nivel 3: la gente de Barrio Cero.
+  16: ['rhh', 'www', 'rrcc', 'wwwrk', 'Rrww', 'rkkcc'],
+  17: ['ydd', 'jhhw', 'yyd', 'jrrk', 'Yjww', 'yyrk'],
+  19: ['xww', 'xggd', 'yyrr', 'xjww', 'Xrrh', 'xmcjg'],
+  20: ['zrr', 'zssw', 'yyzh', 'xzjww', 'Zrrj', 'zRxyw'],
 };
 
 /**
@@ -55,6 +61,7 @@ const bossOf = (wave: number): (typeof BOSSES)[number] | null =>
 const COST: Record<Recruit, number> = {
   drone: 1, kamikaze: 2, hound: 2, sniper: 3, spider: 3, cyborg: 3, ghost: 3, medic: 3, turret: 4, tank: 4,
   tesla: 2, splitter: 3, bomber: 3, drill: 3, aegis: 4, magnet: 4,
+  leech: 1, biker: 3, watcher: 3, ronin: 4, hacker: 4, mirage: 4,
 };
 
 /** Cuántos de cada tipo pueden venir en una oleada: demasiados tiradores o muros a la vez no son difíciles, son injustos. */
@@ -72,6 +79,12 @@ const LIMIT: Partial<Record<Recruit, (wave: number) => number>> = {
   tesla: (w) => (w < 20 ? 2 : 4),
   aegis: (w) => 1 + w / 14,
   magnet: (w) => 1 + w / 14,
+  ronin: (w) => 1 + w / 16,
+  biker: (w) => 2 + w / 16,
+  hacker: (w) => 1 + w / 22,
+  mirage: (w) => 1 + w / 44,
+  watcher: (w) => 1 + w / 18,
+  leech: (w) => 2 + w / 8,
 };
 
 /** Lo que más se ve en cada distrito cuando se acaba el guion. */
@@ -87,24 +100,31 @@ const LOCALS: Record<SectorId, readonly Recruit[]> = {
   solar: ['tesla', 'sniper', 'bomber'],
   criolab: ['aegis', 'ghost', 'bomber'],
   nucleo: ['magnet', 'aegis', 'drill'],
-  mercado: ['cyborg', 'hound', 'kamikaze'],
-  anden: ['hound', 'cyborg', 'drone'],
-  club: ['ghost', 'cyborg', 'medic'],
-  azoteas: ['sniper', 'ghost', 'drone'],
-  cima: ['cyborg', 'sniper', 'tank'],
+  mercado: ['ronin', 'leech', 'cyborg'],
+  anden: ['biker', 'hacker', 'hound'],
+  club: ['mirage', 'ghost', 'biker'],
+  azoteas: ['watcher', 'sniper', 'leech'],
+  cima: ['ronin', 'hacker', 'watcher'],
 };
 const EVERYONE = Object.keys(COST) as Recruit[];
-/** Las máquinas de la estación no bajan a la ciudad hasta que se las ha visto arriba. */
-const ORBITAL: readonly Recruit[] = ['splitter', 'bomber', 'drill', 'tesla', 'aegis', 'magnet'];
-const VETERANS = EVERYONE.filter((k) => !ORBITAL.includes(k));
-const ORBITAL_FROM = 10;
+/** Robots que estrena cada nivel: hasta que se los conoce allí, no salen en los demás. */
+const DEBUTS: readonly (readonly Recruit[])[] = [
+  [],
+  ['splitter', 'bomber', 'drill', 'tesla', 'aegis', 'magnet'],
+  ['ronin', 'biker', 'hacker', 'mirage', 'leech', 'watcher'],
+];
+const knownAt = (level: Level): Recruit[] => EVERYONE.filter((k) => !DEBUTS.some((d, i) => i > level.index && d.includes(k)));
+/** Cuántos parásitos llegan de una vez. */
+const SWARM = 3;
 
 /** Todos los robots que pueden salir en un nivel durante la primera vuelta. */
 export const castOf = (level: Level): RobotKind[] => {
   const first = firstWave(level);
-  const end = first + level.route.length;
-  const cast: RobotKind[] = end > ORBITAL_FROM ? [...EVERYONE, 'shard'] : [...VETERANS];
-  for (let w = first; w < end; w++) {
+  const cast: RobotKind[] = knownAt(level);
+  // Lo que sale de otros robots: los trozos del Divisor y las copias del Espejismo.
+  if (cast.includes('splitter')) cast.push('shard');
+  if (cast.includes('mirage')) cast.push('echo');
+  for (let w = first; w < first + level.route.length; w++) {
     const boss = bossOf(w);
     if (!boss) continue;
     cast.push(boss.kind);
@@ -209,7 +229,8 @@ export class WaveSystem {
     const { wave } = this;
     const eliteChance = Math.min(0.4, 0.05 * Math.max(0, wave - 5));
     const locals = LOCALS[this.world.sectors.target.id];
-    const everyone = wave < ORBITAL_FROM ? VETERANS : EVERYONE;
+    const { lap, level } = turnOf(wave);
+    const everyone = lap > 0 ? EVERYONE : knownAt(level);
     const count = new Map<Recruit, number>();
     const units: Unit[] = [];
     while (points > 0) {
@@ -218,8 +239,9 @@ export class WaveSystem {
       if (n >= (LIMIT[kind]?.(wave) ?? Infinity)) kind = chance(0.6) ? 'drone' : 'kamikaze';
       count.set(kind, (count.get(kind) ?? 0) + 1);
       const elite = chance(eliteChance);
-      points -= COST[kind] * (elite ? 2 : 1);
-      units.push({ kind, elite });
+      const swarm = kind === 'leech' ? SWARM : 1;
+      points -= COST[kind] * swarm * (elite ? 2 : 1);
+      for (let i = 0; i < swarm; i++) units.push({ kind, elite });
     }
     shuffle(units);
     const size = clamp(Math.round(3 + wave * 0.25), 4, 7);

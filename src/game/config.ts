@@ -51,6 +51,8 @@ export const BOMB = {
   overload: 0.6,
   overloadBossMax: 1.7,
   selfDamage: 12,
+  /** Mecha que le queda, como mucho, a la que devuelve un Ronin. */
+  returned: 1.5,
   mega: { radius: 5.2, damage: 170 },
 } as const;
 
@@ -61,10 +63,14 @@ export const MAX_SHIELD = 3;
 export type MinionKind =
   | 'drone' | 'kamikaze' | 'sniper' | 'tank'
   | 'hound' | 'spider' | 'cyborg' | 'medic' | 'ghost' | 'turret'
-  | 'splitter' | 'shard' | 'bomber' | 'drill' | 'tesla' | 'aegis' | 'magnet';
+  | 'splitter' | 'shard' | 'bomber' | 'drill' | 'tesla' | 'aegis' | 'magnet'
+  | 'ronin' | 'biker' | 'hacker' | 'mirage' | 'leech' | 'watcher';
 export type BossKind = 'colossus' | 'hydra' | 'mothership' | 'titan' | 'leviathan';
-/** Piezas de un jefe: se les apunta y se destruyen como a cualquier robot, pero no cuentan como enemigos sueltos. */
-export type LimbKind = 'vertebra' | 'stinger';
+/**
+ * Piezas de un jefe y copias de otro robot: se les apunta y se destruyen como
+ * a cualquiera, pero no cuentan como enemigos sueltos.
+ */
+export type LimbKind = 'vertebra' | 'stinger' | 'echo';
 export type RobotKind = MinionKind | BossKind | LimbKind;
 
 export interface RobotStats {
@@ -95,6 +101,13 @@ export const ROBOTS: Record<RobotKind, RobotStats> = {
   tesla: { hp: 92, speed: 3.5, radius: 0.5, height: 1.9, score: 150, color: 0xf2ff7a },
   aegis: { hp: 170, speed: 2.4, radius: 0.72, height: 1.5, score: 220, color: 0x4f9dff },
   magnet: { hp: 235, speed: 2.2, radius: 0.8, height: 1.8, score: 240, color: 0x8a74ff },
+  ronin: { hp: 84, speed: 3.5, radius: 0.5, height: 1.9, score: 200, color: 0xff2a4a },
+  biker: { hp: 54, speed: 8.2, radius: 0.62, height: 1.3, score: 180, color: 0xff7a1f },
+  hacker: { hp: 74, speed: 2.9, radius: 0.5, height: 1.85, score: 210, color: 0xff2bd6 },
+  mirage: { hp: 84, speed: 3.9, radius: 0.5, height: 1.9, score: 220, color: 0x58d8ff },
+  echo: { hp: 1, speed: 3.9, radius: 0.5, height: 1.9, score: 10, color: 0x58d8ff },
+  leech: { hp: 16, speed: 4.5, radius: 0.36, height: 0.6, score: 45, color: 0xb9ff1f },
+  watcher: { hp: 58, speed: 3.6, radius: 0.62, height: 1.1, score: 190, color: 0xffe9a8 },
   colossus: { hp: 3000, speed: 1.9, radius: 1.45, height: 3, score: 2000, color: 0xff6a1f },
   hydra: { hp: 4800, speed: 1.5, radius: 1.5, height: 2.6, score: 2500, color: 0x3dffa0 },
   mothership: { hp: 5700, speed: 2.6, radius: 1.7, height: 2.8, score: 3000, color: 0xff3d8b },
@@ -113,9 +126,13 @@ export const BOSS_NAMES: Record<BossKind, string> = {
 };
 
 export const isBossKind = (k: RobotKind): k is BossKind => k in BOSS_NAMES;
-export const isLimbKind = (k: RobotKind): k is LimbKind => k === 'vertebra' || k === 'stinger';
+const LIMBS: readonly RobotKind[] = ['vertebra', 'stinger', 'echo'];
+export const isLimbKind = (k: RobotKind): k is LimbKind => LIMBS.includes(k);
 
 export const ELITE = { hp: 2.2, speed: 1.12, scale: 1.24, score: 2.5, color: 0xffd04a } as const;
+
+/** Bomba pirateada por un Hacker: rueda hacia el jugador a esta velocidad, con esta mecha y este daño. */
+export const HACK = { speed: 3.3, fuse: 2.7, damage: 18 } as const;
 
 /** Charcos: lo que chisporrotean antes de dar corriente, lo que dura y lo que descansan. */
 export const PUDDLE = { warn: 0.42, live: 1.2, rest: 1.8, jolt: { player: 12, robot: 75, stun: 1.2 } } as const;
@@ -140,6 +157,8 @@ export const BLASTS = {
   /** Vértebra del Leviatán al reventar: solo castiga a las vecinas. */
   vertebra: { radius: 2.4, damage: 70, playerDamage: 0 },
   mine: { radius: 2.1, damage: 70, playerDamage: 18 },
+  /** Parásito: al morir, o cuando se le acaba la cuenta agarrado a alguien. */
+  leech: { radius: 1.6, damage: 42, playerDamage: 16 },
 } as const;
 
 export const WAVES = {
