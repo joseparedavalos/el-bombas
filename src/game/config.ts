@@ -117,12 +117,26 @@ export const isLimbKind = (k: RobotKind): k is LimbKind => k === 'vertebra' || k
 
 export const ELITE = { hp: 2.2, speed: 1.12, scale: 1.24, score: 2.5, color: 0xffd04a } as const;
 
+/** Charcos: lo que chisporrotean antes de dar corriente, lo que dura y lo que descansan. */
+export const PUDDLE = { warn: 0.42, live: 1.2, rest: 1.8, jolt: { player: 12, robot: 75, stun: 1.2 } } as const;
+
+/** Pista de baile del club: avisa dos tiempos, descarga uno y repite cada ocho (128 pulsaciones por minuto). */
+export const BEAT = { bpm: 128, first: 2.2, every: 3.75, warn: 1.05, live: 0.47, jolt: { player: 12, robot: 60, stun: 0.9 } } as const;
+
+/** Trenes del andén. Medidas en metros; `car` incluye el enganche y `half` es la media anchura. */
+export const TRAIN = {
+  speed: 32, cars: 5, car: 7.4, half: 1.25, height: 2.8,
+  warn: 2.1, every: [4.5, 8.5], damage: 30, robot: 320,
+} as const;
+
 export const BLASTS = {
   barrel: { radius: 2.7, damage: 70 },
   kamikaze: { radius: 2.6, damage: 65, playerDamage: 22 },
   /** Bomba del Demoledor: hiere a cualquiera, también a los suyos. */
   charge: { radius: 2.3, damage: 60, playerDamage: 20 },
   meteor: { radius: 2.2, damage: 75, playerDamage: 16 },
+  /** Rayo de la tormenta. */
+  bolt: { radius: 1.9, damage: 110, playerDamage: 18 },
   /** Vértebra del Leviatán al reventar: solo castiga a las vecinas. */
   vertebra: { radius: 2.4, damage: 70, playerDamage: 0 },
   mine: { radius: 2.1, damage: 70, playerDamage: 18 },
@@ -144,7 +158,11 @@ export const WAVES = {
 } as const;
 
 /** Mejoras con las que se empieza en cada nivel si se entra directamente desde el menú. */
-export const KITS: readonly (readonly PowerKind[])[] = [[], ['bomb', 'bomb', 'radius', 'radius', 'speed', 'shield']];
+export const KITS: readonly (readonly PowerKind[])[] = [
+  [],
+  ['bomb', 'bomb', 'radius', 'radius', 'speed', 'shield'],
+  ['bomb', 'bomb', 'bomb', 'radius', 'radius', 'radius', 'speed', 'speed', 'shield', 'shield', 'mega'],
+];
 
 export const CRATES = {
   /** Celdas de suelo por cada caja y por cada barril de un distrito. */

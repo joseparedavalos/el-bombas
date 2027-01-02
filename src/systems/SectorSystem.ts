@@ -274,7 +274,7 @@ export class SectorSystem {
       if (s === NO_SECTOR || grid.hollow(x, z)) continue;
       const steps = nav.steps(x, z, roomy);
       if (steps > (d / CELL) * 3 + 6) continue;
-      let score = rand(0, 4) - Math.abs(d - ideal) - (s === here ? 0 : 5);
+      let score = rand(0, 4) - Math.abs(d - ideal) - (s === here ? 0 : 5) - (grid.level.rail[grid.cell(x, z)] ? 4 : 0);
       if (roomy) {
         const probe = { x, z };
         grid.resolve(probe, 1.9, Mask.Heavy);

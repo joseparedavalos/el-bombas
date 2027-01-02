@@ -13,6 +13,8 @@ export interface Mood {
   key: number;
   /** Luces de la ciudad al fondo. */
   city: number;
+  /** Lluvia, de 0 a 1. */
+  rain?: number;
 }
 
 export const MOODS: Record<SectorId, Mood> = {
@@ -28,4 +30,10 @@ export const MOODS: Record<SectorId, Mood> = {
   solar: { haze: 0x060c1e, sky: 0x9db8ff, ground: 0x141d3c, fill: 0.78, sun: 0xffffff, key: 3.1, city: 0x4f8cff },
   criolab: { haze: 0x081722, sky: 0xc2f0ff, ground: 0x1c3a4a, fill: 0.9, sun: 0xe6faff, key: 2.05, city: 0x6fe0ff },
   nucleo: { haze: 0x120a24, sky: 0xc9acff, ground: 0x38195a, fill: 0.85, sun: 0xeadfff, key: 2.05, city: 0xb060ff },
+
+  mercado: { haze: 0x190a26, sky: 0xb8a0ff, ground: 0x4c1642, fill: 0.85, sun: 0xd6ccff, key: 1.55, city: 0xff3f9a, rain: 0.85 },
+  anden: { haze: 0x081624, sky: 0xa2d2ff, ground: 0x163446, fill: 0.85, sun: 0xd8eaff, key: 1.65, city: 0x2fd0ff, rain: 0.6 },
+  club: { haze: 0x17082c, sky: 0xc2a4ff, ground: 0x401270, fill: 0.75, sun: 0xdccdff, key: 1.3, city: 0xb04dff, rain: 0 },
+  azoteas: { haze: 0x11121f, sky: 0xaab8e0, ground: 0x2e2c3c, fill: 0.85, sun: 0xe0e6ff, key: 1.75, city: 0xffc83a, rain: 1 },
+  cima: { haze: 0x1c0711, sky: 0xffa8ac, ground: 0x4e0e1a, fill: 0.8, sun: 0xffd8d0, key: 1.65, city: 0xff2a48, rain: 0.45 },
 };

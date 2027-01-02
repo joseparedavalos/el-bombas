@@ -3,7 +3,7 @@ import type { PowerKind } from '../entities/PowerUp';
 import type { Robot } from '../entities/robots/Robot';
 import type { RGB } from '../gfx/batches';
 import type { Blast } from '../systems/BombSystem';
-import type { Bridge, Level, Sector } from './level';
+import type { Bridge, Level, Puddle, Sector, Track } from './level';
 
 /** Lo que un robot anuncia antes o durante sus ataques. */
 export type AlertKind =
@@ -40,8 +40,17 @@ export interface GameEvents {
   'robot:alert': { robot: Robot; kind: AlertKind };
   'mine:arm': { x: number; z: number };
   'mine:tick': { x: number; z: number };
-  /** Un meteoro viene de camino. */
-  'meteor:fall': { x: number; z: number; time: number };
+  /** Un meteoro o un rayo viene de camino. */
+  'sky:fall': { kind: 'meteor' | 'bolt'; x: number; z: number; time: number };
+  /** Salta la chispa en un charco y, al momento, le pasa la corriente. */
+  'puddle:spark': { puddle: Puddle };
+  'puddle:live': { puddle: Puddle };
+  /** Un dibujo del suelo avisa de que va a dar corriente, y la da. */
+  'panels:warn': { x: number; z: number; time: number };
+  'panels:live': { x: number; z: number };
+  /** Un tren se anuncia y, luego, pasa junto al jugador durante `time` segundos. */
+  'train:warn': { track: Track; time: number };
+  'train:pass': { track: Track; time: number };
 
   'crate:break': { x: number; z: number; barrel: boolean };
   'crate:land': { x: number; z: number };

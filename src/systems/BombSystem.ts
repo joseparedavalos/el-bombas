@@ -10,7 +10,8 @@ import type { RGB } from '../gfx/batches';
 import { mixRgb, rgb } from '../gfx/color';
 import type { DrawList } from '../gfx/DrawList';
 
-export type BlastKind = 'bomb' | 'mega' | 'barrel' | 'kamikaze' | 'mine' | 'charge' | 'meteor' | 'vertebra' | 'boss';
+export type BlastKind =
+  | 'bomb' | 'mega' | 'barrel' | 'kamikaze' | 'mine' | 'charge' | 'meteor' | 'bolt' | 'vertebra' | 'boss';
 
 /** Explosiones que son cosa del jugador: si le alcanzan, es culpa suya. */
 const OWN: readonly BlastKind[] = ['bomb', 'mega', 'barrel'];
@@ -436,6 +437,15 @@ export class BombSystem {
     }
   }
 
+  /** Hace saltar, una tras otra, las bombas posadas que cumplan `test`. */
+  ignite(test: (b: Bomb) => boolean): void {
+    let n = 0;
+    for (const b of this.list) {
+      if (!b.armed || b.host || b.triggerAt >= 0 || !test(b)) continue;
+      this.trigger(b, this.world.time + 0.05 + 0.07 * n++, 0, this.newChain());
+    }
+  }
+
   /** Cúpula que protege a un robot de una explosión de fuera. */
   private cover(r: Robot, b: Blast): Robot | null {
     if (b.kind === 'mega') return null;
@@ -454,7 +464,10 @@ export class BombSystem {
 
     const p = w.player;
     if (!deep && b.playerDamage > 0 && Math.hypot(p.x - b.x, p.z - b.z) <= b.radius) p.hurt(b.playerDamage, b.x, b.z, OWN.includes(b.kind));
-    if (!deep) w.crates.blast(b);
+    if (!deep) {
+      w.crates.blast(b);
+      w.puddles.blast(b.x, b.z, b.radius);
+    }
     if (enemy) return;
 
     let info = this.chains.get(b.chain);

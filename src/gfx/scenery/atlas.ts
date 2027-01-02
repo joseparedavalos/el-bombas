@@ -22,16 +22,12 @@ interface Piece {
 
 /** Lienzo de dibujos en blanco; cada uno se tiñe luego por vértice. Se reparten por estantes, de más alto a más bajo. */
 export class Atlas {
-  private readonly canvas: HTMLCanvasElement;
-  private readonly g: Ctx;
+  private canvas!: HTMLCanvasElement;
   private readonly cells = new Map<string, Cell>();
   private readonly pending: Piece[] = [];
 
-  constructor(private readonly w: number, private readonly h: number) {
-    [this.canvas, this.g] = makeCanvas(w, h);
-    this.g.fillStyle = '#000';
-    this.g.fillRect(0, 0, w, h);
-  }
+  /** El alto es el que haga falta, hasta `max`. */
+  constructor(private readonly w: number, private readonly max = 2048) {}
 
   add(key: string, w: number, h: number, draw: Piece['draw']): this {
     this.pending.push({ key, w, h, draw });
@@ -43,14 +39,24 @@ export class Atlas {
     let x = PAD;
     let y = PAD;
     let shelf = 0;
-    const { g } = this;
-    for (const { key, w, h, draw } of this.pending.splice(0).sort((a, b) => b.h - a.h)) {
-      if (x + w + PAD > this.w) {
+    const placed = this.pending.splice(0).sort((a, b) => b.h - a.h).map((piece) => {
+      if (x + piece.w + PAD > this.w) {
         x = PAD;
         y += shelf + PAD * 2;
         shelf = 0;
       }
-      if (y + h + PAD > this.h) throw new Error(`No cabe «${key}» en el atlas`);
+      const at = { piece, x, y };
+      x += piece.w + PAD * 2;
+      shelf = Math.max(shelf, piece.h);
+      return at;
+    });
+    const tall = Math.ceil((y + shelf + PAD) / 64) * 64;
+    if (tall > this.max) throw new Error(`Los dibujos no caben en el atlas: ${tall} > ${this.max}`);
+    const [canvas, g] = makeCanvas(this.w, tall);
+    this.canvas = canvas;
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, this.w, tall);
+    for (const { piece: { key, w, h, draw }, x, y } of placed) {
       g.save();
       g.translate(x, y);
       g.beginPath();
@@ -59,9 +65,7 @@ export class Atlas {
       g.fillStyle = g.strokeStyle = '#fff';
       draw(g, w, h);
       g.restore();
-      this.cells.set(key, { u0: x / this.w, v0: 1 - y / this.h, u1: (x + w) / this.w, v1: 1 - (y + h) / this.h, aspect: w / h });
-      x += w + PAD * 2;
-      shelf = Math.max(shelf, h);
+      this.cells.set(key, { u0: x / this.w, v0: 1 - y / tall, u1: (x + w) / this.w, v1: 1 - (y + h) / tall, aspect: w / h });
     }
   }
 
@@ -102,6 +106,7 @@ export class Atlas {
   }
 
   texture(anisotropy: number): CanvasTexture {
+    if (this.pending.length) this.pack();
     const t = new CanvasTexture(this.canvas);
     t.colorSpace = NoColorSpace;
     t.minFilter = LinearMipmapLinearFilter;

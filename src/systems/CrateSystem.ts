@@ -1,8 +1,7 @@
-import { InstancedMesh, Object3D } from 'three';
-import type { BufferGeometry } from 'three';
+import { BufferGeometry, InstancedMesh, Object3D } from 'three';
 import { BLASTS, BOMB, CELL, CRATES } from '../game/config';
 import { COLS, Flow, HALF_D, HALF_W, Solid } from '../game/level';
-import type { Level, Sector } from '../game/level';
+import type { Level, LevelId, Sector } from '../game/level';
 import type { Vec2 } from '../game/MapGrid';
 import { chance, clamp, pick, shuffle } from '../game/math';
 import type { World } from '../game/World';
@@ -38,11 +37,11 @@ const seen = (dx: number, dz: number): boolean => dz > -NORTH && dz < SOUTH && M
 /**
  * Celdas de un distrito donde puede haber una caja: las que tienen suelo por
  * los ocho lados. Así ningún paso ni borde queda nunca bloqueado. Tampoco las
- * hay sobre las cintas ni delante de la salida.
+ * hay sobre las cintas, en las vías ni delante de la salida.
  */
-const slotsOf = ({ ground, flow, exit }: Level, s: Sector): number[] =>
+const slotsOf = ({ ground, flow, rail, exit }: Level, s: Sector): number[] =>
   s.floor.filter((i) => {
-    if (flow[i] !== Flow.None) return false;
+    if (flow[i] !== Flow.None || rail[i]) return false;
     const c = i % COLS;
     if (exit && Math.hypot((c + 0.5) * CELL - HALF_W - exit.x, (Math.floor(i / COLS) + 0.5) * CELL - HALF_D - exit.z) < 3.4) return false;
     for (let dr = -1; dr <= 1; dr++) {
@@ -61,6 +60,8 @@ export class CrateSystem {
   /** Barriles ya encendidos: siguen en pie hasta que les llega la cadena. */
   private readonly lit = new Map<number, number>();
   private readonly dummy = new Object3D();
+  /** Cajas de cada nivel, hechas la primera vez que hacen falta. */
+  private readonly skins = new Map<LevelId, BufferGeometry>();
   /** Por distrito del nivel en juego. */
   private slots: number[][] = [];
   private level: Level | null = null;
@@ -69,7 +70,7 @@ export class CrateSystem {
 
   constructor(private readonly world: World) {
     const mat = new SurfaceMaterial({ color: 0x9fc0ff, strength: 0.3 });
-    this.crates = new InstancedMesh(crateGeometry(), mat, 72);
+    this.crates = new InstancedMesh(new BufferGeometry(), mat, 72);
     this.barrels = new InstancedMesh(barrelGeometry(), mat, 28);
     const shade = (of: InstancedMesh, geometry: BufferGeometry): InstancedMesh => {
       const m = new InstancedMesh(geometry, shadowOnly, 1);
@@ -95,6 +96,9 @@ export class CrateSystem {
     if (level !== this.level) {
       this.level = level;
       this.slots = level.sectors.map((s) => slotsOf(level, s));
+      let skin = this.skins.get(level.id);
+      if (!skin) this.skins.set(level.id, (skin = crateGeometry(level.id)));
+      this.crates.geometry = skin;
     }
     for (const s of level.sectors) for (const f of this.plan(s, 1)) grid.set(f.cell, f.solid);
     this.shown = -1;

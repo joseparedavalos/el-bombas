@@ -58,11 +58,17 @@ const PLACES: Record<SectorId, string> = {
   solar: 'Atento al cielo: los meteoros golpean a todos',
   criolab: 'El refrigerante se cruza con DASH',
   nucleo: 'Tira a los robots al plasma del reactor',
+  mercado: 'Una explosión electrifica el charco entero: no lo pises',
+  anden: 'Cuando suene la bocina, fuera de las vías',
+  club: 'Si la pista se ilumina bajo tus pies, sal de ahí',
+  azoteas: 'Los rayos buscan los pararrayos: llévate allí a los robots',
+  cima: 'Aquí no hay adónde huir',
 };
 /** Lo que se lee en el telón mientras se monta el nivel. */
 const ARRIVALS: Record<LevelId, string> = {
   ciudad: 'Seis distritos suspendidos sobre el abismo.',
   estacion: 'Cintas que arrastran, lluvia de meteoros y seis máquinas nuevas. En el reactor duerme el LEVIATÁN.',
+  barrio: 'Llueve neón sobre la ciudad que fabricó a los robots. En lo más alto, el SHOGUN los controla a todos.',
 };
 const SPLASH: Record<LiquidKind, string> = { lava: '¡A LA LAVA!', water: '¡AL AGUA!', coolant: '¡CONGELADO!', plasma: '¡AL PLASMA!' };
 const TIPS: Record<number, string> = { 8: 'Élites dorados: siempre sueltan una mejora' };

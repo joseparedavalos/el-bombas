@@ -3,6 +3,7 @@ import type { Robot } from '../entities/robots/Robot';
 import type { RobotKind } from '../game/config';
 import type { AlertKind } from '../game/events';
 import { Tile } from '../game/level';
+import type { Track } from '../game/level';
 import { clamp, clamp01, lerp, rand } from '../game/math';
 import type { World } from '../game/World';
 import type { Blast } from '../systems/BombSystem';
@@ -235,12 +236,51 @@ export class Sfx {
       a.tone(v, { f: 190, to: 84, dur: 0.4, gain: 0.7 });
       for (let i = 0; i < 4; i++) a.tone(v, { f: rand(1100, 2800), at: i * 0.02, dur: rand(0.15, 0.4), gain: 0.09 });
     });
-    // Silba cada vez más grave hasta que llega.
-    on('meteor:fall', ({ x, z, time }) => {
-      if (!a.every('meteor', 0.12)) return;
+    // Un meteoro silba cada vez más grave; un rayo carga el aire y chisporrotea.
+    on('sky:fall', ({ kind, x, z, time }) => {
+      if (!a.every('sky', 0.12)) return;
       const v = this.at(x, z, 0.5, 0.4);
+      if (kind === 'bolt') {
+        a.tone(v, { type: 'sawtooth', f: 70, to: 330, glide: time, dur: time, gain: 0.12, attack: time * 0.6 });
+        for (let t = 0.1; t < time; t += 0.15 - 0.07 * (t / time)) a.noise(v, { filter: 'highpass', f: 5200, at: t + rand(0, 0.04), dur: 0.02, gain: 0.15 + 0.4 * (t / time) });
+        return;
+      }
       a.tone(v, { f: 2300, to: 320, glide: time, dur: time, gain: 0.2, attack: time * 0.5 });
       a.noise(v, { filter: 'bandpass', f: 2600, to: 500, q: 1.4, dur: time, gain: 0.32, attack: time * 0.7 });
+    });
+
+    on('puddle:spark', ({ puddle: p }) => {
+      const v = this.at(p.x, p.z, 0.7, 0.25);
+      for (let i = 0; i < 6; i++) a.noise(v, { filter: 'highpass', f: 4200, at: i * 0.06 + rand(0, 0.03), dur: 0.03, gain: 0.5 });
+      a.tone(v, { type: 'square', f: 80, to: 300, dur: 0.4, gain: 0.14, attack: 0.05 });
+    });
+    on('puddle:live', ({ puddle: p }) => this.current(this.at(p.x, p.z, 0.8, 0.3), 1.15));
+    // La pista avisa con dos notas que suben y suelta un golpe de sintetizador.
+    on('panels:warn', ({ x, z, time }) => {
+      const v = this.at(x, z, 0.3, 0.4);
+      for (const k of [0, 0.5]) a.tone(v, { type: 'square', f: note(k ? 7 : 0, 440), at: k * time, dur: 0.07, gain: 0.3 });
+    });
+    on('panels:live', ({ x, z }) => {
+      const v = this.at(x, z, 0.6, 0.4);
+      const w = a.drive(v, 2);
+      for (const s of [0, 3, 7]) a.tone(w, { type: 'sawtooth', f: note(s, 110), dur: 0.42, gain: 0.16 });
+      a.noise(v, { filter: 'highpass', f: 3200, dur: 0.3, gain: 0.4 });
+    });
+    on('train:warn', ({ track, time }) => {
+      if (this.offRail(track)) return;
+      const v = this.at(clamp(this.world.player.x, track.x0, track.x1), track.z, 0.7, 0.5);
+      // Campana del paso y bocina de dos tonos.
+      for (let t = 0; t < time; t += 0.34) a.metal(v, (t / 0.34) % 2 < 1 ? 980 : 820, 0.1, 0.24, t);
+      for (const [f, at] of [[311, 0.75], [370, 0.75], [311, 1.2], [370, 1.2]] as const) a.tone(v, { type: 'sawtooth', f, at, dur: at > 1 ? 0.6 : 0.3, gain: 0.13, attack: 0.03 });
+    });
+    on('train:pass', ({ track, time }) => {
+      if (this.offRail(track)) return;
+      const v = this.at(this.world.player.x, track.z, 1, 0.25);
+      a.noise(v, { filter: 'bandpass', f: 320, to: 1500, q: 0.7, dur: time + 0.5, gain: 0.95, attack: 0.3 });
+      a.noise(v, { filter: 'lowpass', f: 300, to: 110, brown: true, dur: time + 0.7, gain: 1, attack: 0.12 });
+      a.tone(v, { type: 'sawtooth', f: 240, to: 130, glide: time, dur: time + 0.3, gain: 0.12, attack: 0.15 });
+      // Una rueda por junta de vía.
+      for (let t = 0.1; t < time; t += 0.23) for (const d of [0, 0.05]) a.metal(v, 190, 0.2, 0.08, t + d);
     });
 
     on('crate:break', ({ x, z, barrel }) => {
@@ -337,8 +377,36 @@ export class Sfx {
 
   // ----------------------------------------------------------- sonidos grandes
 
+  /** Trasteo lejano: un tren que pasa a dos distritos no se oye. */
+  private offRail({ z, x1 }: Track): boolean {
+    const p = this.world.player;
+    return Math.abs(p.z - z) > 13 || p.x > x1 + 9;
+  }
+
+  /** Corriente que zumba y chisporrotea durante `time` segundos. */
+  private current(v: GainNode, time: number): void {
+    const { a } = this;
+    const w = a.drive(v, 2.4);
+    a.noise(v, { filter: 'highpass', f: 2600, dur: 0.08, gain: 0.8 });
+    for (const f of [100, 151, 203]) a.tone(w, { type: 'square', f, to: f * 0.96, dur: time, gain: 0.12, attack: 0.01 });
+    for (let t = 0; t < time; t += 0.17) a.noise(v, { filter: 'bandpass', f: rand(3200, 6400), q: 2, at: t + rand(0, 0.08), dur: 0.05, gain: 0.45 });
+  }
+
+  /** Un rayo: latigazo seco y trueno que rueda. */
+  private thunder(x: number, z: number): void {
+    const { a } = this;
+    const v = this.at(x, z, 1, 0.5);
+    const w = a.drive(v, 2.8);
+    a.noise(v, { filter: 'highpass', f: 2400, dur: 0.06, gain: 1 });
+    a.noise(w, { filter: 'bandpass', f: 3600, to: 500, q: 0.8, dur: 0.24, gain: 0.8 });
+    a.tone(w, { f: 150, to: 32, glide: 0.3, dur: 0.6, gain: 0.85 });
+    for (let i = 0; i < 4; i++) a.noise(v, { filter: 'lowpass', f: 520 - i * 70, to: 70, brown: true, at: 0.08 + i * 0.22 + rand(0, 0.08), dur: 0.8, gain: 0.8 - i * 0.13, attack: 0.03 });
+    a.duck(0.35, 0.15);
+  }
+
   private explosion(b: Blast): void {
     const { a } = this;
+    if (b.kind === 'bolt') return this.thunder(b.x, b.z);
     const t = a.now;
     this.crowd = t - this.lastBlast < 0.07 ? this.crowd + 1 : 0;
     this.lastBlast = t;
@@ -564,14 +632,9 @@ export class Sfx {
         for (let i = 0; i < 6; i++) a.noise(o, { filter: 'highpass', f: 4600, at: 0.12 + i * 0.13 + rand(0, 0.05), dur: 0.03, gain: 0.5 });
         break;
       }
-      case 'arc': {
-        const o = v(0.75, 0.3);
-        const w = a.drive(o, 2.4);
-        a.noise(o, { filter: 'highpass', f: 2600, dur: 0.08, gain: 0.8 });
-        for (const f of [100, 151, 203]) a.tone(w, { type: 'square', f, to: f * 0.96, dur: 1.6, gain: 0.12, attack: 0.01 });
-        for (let i = 0; i < 9; i++) a.noise(o, { filter: 'bandpass', f: rand(3200, 6400), q: 2, at: i * 0.17 + rand(0, 0.08), dur: 0.05, gain: 0.45 });
+      case 'arc':
+        this.current(v(0.75, 0.3), 1.55);
         break;
-      }
       case 'dome': {
         const o = v(0.55, 0.6);
         for (const [s, at] of [[0, 0], [7, 0.05], [12, 0.1], [16, 0.15]] as const) {

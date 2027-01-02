@@ -6,10 +6,13 @@ import type { Stage } from '../Stage';
 import { buildBeltRails } from './Belts';
 import { City } from './City';
 import { cityExtras } from './cityExtras';
-import { buildDecks } from './decor';
+import { buildDecks } from './decks';
 import { Finish } from './floorLayers';
+import { Mega } from './Mega';
 import { Look } from './Signs';
 import type { Sign } from './Signs';
+import { buildSlums } from './slumDecor';
+import { slumExtras } from './slumExtras';
 import { Space } from './Space';
 import { buildKeel } from './stationDecor';
 import { stationExtras } from './stationExtras';
@@ -39,6 +42,8 @@ export interface Theme {
   support(k: Kit, level: Level, sector: Sector): void;
   /** Rótulos sueltos, además de los que lleve cada edificio. */
   readonly signs: readonly Sign[];
+  /** Llueve: suelo mojado con reflejos, charcos y gotas. */
+  readonly wet?: boolean;
   readonly extras: ExtrasMaker;
 }
 
@@ -77,5 +82,23 @@ export const THEMES: Record<LevelId, Theme> = {
       { key: 'REACTOR', x: -19.5, y: 5.4, z: -44.2, w: 6.4, tilt: 0.5, color: EDGE.nucleo, gain: 1.5, look: Look.Holo },
     ],
     extras: stationExtras,
+  },
+  barrio: {
+    finishes: [Finish.Street, Finish.Metro, Finish.Lounge, Finish.Dance, Finish.Tar, Finish.Throne],
+    backdrop: (stage) => new Mega(stage.haze, stage.cityGlow),
+    support: buildSlums,
+    wet: true,
+    signs: [
+      { key: 'MERCADO', x: -36, y: 5.74, z: 17.6, w: 5.2, tilt: 0.3, color: 0xffb02e, gain: 1.5 },
+      { key: 'メトロ', x: -43, y: 4.3, z: -17.9, w: 3.6, tilt: 0.5, color: EDGE.anden, gain: 1.6 },
+      { key: 'ANDÉN 0', x: -21, y: 4.5, z: -17.7, w: 5.6, tilt: 0.5, color: EDGE.anden, gain: 1.4, look: Look.Holo },
+      { key: '¡NO CRUZAR!', x: -4, y: 4.2, z: -17.9, w: 4.4, tilt: 0.5, color: 0xff3b4a, gain: 1.5 },
+      { key: 'logo', x: 9.8, y: 3.6, z: 17.0, w: 12, h: 4.4, tilt: 0.14, color: EDGE.club, gain: 1, look: Look.Screen },
+      { key: 'CLUB VOLTAJE', x: 9.8, y: 8.6, z: 16.6, w: 9.6, tilt: 0.5, color: 0xff3fc8, gain: 1.5, look: Look.Holo },
+      { key: '|クラブ', x: -3.6, y: 4, z: 17.3, w: 1.2, tilt: 0.14, color: 0x22e6ff, gain: 1.7 },
+      { key: 'ボンバス', x: 51.8, y: 2.98, z: -14.5, w: 10.1, h: 3.66, tilt: 0.5, color: 0xff2f9a, gain: 1.05, look: Look.Screen },
+      { key: 'デンキ', x: 40.6, y: 3.2, z: -15.1, w: 3.2, tilt: 0.5, color: 0xffd23a, gain: 1.6 },
+    ],
+    extras: slumExtras,
   },
 };

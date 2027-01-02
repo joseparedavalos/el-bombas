@@ -2,7 +2,7 @@ import {
   ACESFilmicToneMapping, BackSide, BoxGeometry, Color, DirectionalLight, Fog, HemisphereLight, Mesh, MeshBasicMaterial,
   PCFShadowMap, PMREMGenerator, SRGBColorSpace, Scene, Vector2, Vector3, WebGLRenderer,
 } from 'three';
-import type { WebGLRenderTarget } from 'three';
+import type { IUniform, WebGLRenderTarget } from 'three';
 import { lerp } from '../game/math';
 import { CameraRig } from './CameraRig';
 import { LightPool } from './LightPool';
@@ -35,6 +35,8 @@ export class Stage {
   /** Color de la bruma y del fondo, y resplandor de la ciudad de abajo: los leen los shaders del decorado. */
   readonly haze = new Color(0x0b1a30);
   readonly cityGlow = new Color(0x3aa8ff);
+  /** Lluvia: 0 = seco, 1 = aguacero. */
+  readonly rain: IUniform<number> = { value: 0 };
 
   private readonly v = new Vector3();
   private readonly sun = new DirectionalLight(0xdce9ff, 2.5);
@@ -162,6 +164,7 @@ export class Stage {
     sky.intensity = lerp(sky.intensity, m.fill, k);
     sun.color.lerp(tint.setHex(m.sun), k);
     sun.intensity = lerp(sun.intensity, m.key, k);
+    this.rain.value = lerp(this.rain.value, m.rain ?? 0, k);
   }
 
   /**

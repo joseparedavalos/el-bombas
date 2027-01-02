@@ -87,6 +87,11 @@ const LOCALS: Record<SectorId, readonly Recruit[]> = {
   solar: ['tesla', 'sniper', 'bomber'],
   criolab: ['aegis', 'ghost', 'bomber'],
   nucleo: ['magnet', 'aegis', 'drill'],
+  mercado: ['cyborg', 'hound', 'kamikaze'],
+  anden: ['hound', 'cyborg', 'drone'],
+  club: ['ghost', 'cyborg', 'medic'],
+  azoteas: ['sniper', 'ghost', 'drone'],
+  cima: ['cyborg', 'sniper', 'tank'],
 };
 const EVERYONE = Object.keys(COST) as Recruit[];
 /** Las máquinas de la estación no bajan a la ciudad hasta que se las ha visto arriba. */

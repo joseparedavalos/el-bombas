@@ -4,11 +4,11 @@ import type { Robot } from '../entities/robots/Robot';
 import { ROBOTS } from '../game/config';
 import { Tile } from '../game/level';
 import type { LiquidKind, SectorId } from '../game/level';
-import { chance, clamp, clamp01, damp, easeOutCubic, rand, TAU } from '../game/math';
+import { chance, clamp, clamp01, damp, easeOutCubic, pick, rand, TAU } from '../game/math';
 import type { TimeFlow } from '../game/TimeFlow';
 import type { World } from '../game/World';
 import type { Blast } from '../systems/BombSystem';
-import { Mark } from './batches';
+import { Beam, Mark } from './batches';
 import type { RGB } from './batches';
 import { mixRgb, rgb } from './color';
 import { Debris } from './Debris';
@@ -46,6 +46,14 @@ interface Delayed {
   run: () => void;
 }
 
+/** Un rayo que acaba de caer: la centella se retuerce unas décimas antes de apagarse. */
+interface Strike {
+  x: number;
+  z: number;
+  age: number;
+  color: RGB;
+}
+
 const FIRE: RGB = rgb(0xff7a1c, 1.25);
 const EMBER: RGB = rgb(0xff3a08);
 const SMOKE: RGB = [0.075, 0.074, 0.082];
@@ -78,11 +86,16 @@ const PLASMA = rgb(0xc47aff, 1.7);
 const ROCK = rgb(0xffa050, 1.1);
 const STONE: RGB = [0.17, 0.13, 0.11];
 const ACID = rgb(0xb8ff2e, 1.05);
+const VOLT = rgb(0x8fdcff, 1.3);
+const MAGENTA = rgb(0xff3fa8, 1.1);
+const ASH = rgb(0xff5a4a, 1.3);
+const HAZE: RGB = [0.1, 0.045, 0.17];
 
 /** Lo que flota en el aire de cada distrito: segundos entre partículas (con todo el detalle). */
 const AIR: Record<SectorId, number> = {
   plaza: 0.16, neon: 0.011, helipuerto: 0.05, fundicion: 0.045, muelles: 0.12, jardin: 0.07,
   hangar: 0.14, montaje: 0.06, solar: 0.05, criolab: 0.045, nucleo: 0.04,
+  mercado: 0.06, anden: 0.1, club: 0.07, azoteas: 0.07, cima: 0.05,
 };
 
 /** Salpicadura de cada líquido: color, vapor y, si quema, a qué color se apagan sus llamas. */
@@ -95,6 +108,7 @@ const SPLASH: Record<LiquidKind, { color: RGB; mist: RGB; burns?: RGB }> = {
 
 const MAX_SCORCH = 26;
 const SCORCH_LIFE = 11;
+const STRIKE_LIFE = 0.3;
 
 /** Traduce los hechos de la simulación en luz, fuego, metralla y sacudidas. */
 export class Effects {
@@ -106,6 +120,7 @@ export class Effects {
   private readonly pulses: Pulse[] = [];
   private readonly scorches: Scorch[] = [];
   private readonly delayed: Delayed[] = [];
+  private readonly strikes: Strike[] = [];
   private hurt = 0;
   private punch = 0;
   private trail = 0;
@@ -129,7 +144,7 @@ export class Effects {
   }
 
   clear(): void {
-    this.pulses.length = this.scorches.length = this.delayed.length = 0;
+    this.pulses.length = this.scorches.length = this.delayed.length = this.strikes.length = 0;
     this.particles.clear();
     this.debris.clear();
     this.ghosts.clear();
@@ -450,16 +465,67 @@ export class Effects {
       this.shake(0.05, x, z);
     });
     bus.on('sector:seal', () => this.stage.rig.addTrauma(0.45));
+    bus.on('puddle:spark', ({ puddle: p }) => {
+      const { grid } = this.world;
+      for (let i = 0; i < Math.min(5, p.cells.length); i++) {
+        const at = grid.center(pick(p.cells));
+        this.sparks(at.x, 0.1, at.z, 6, 5, 0.35, VOLT, 0, 2, 0);
+      }
+    });
+    bus.on('puddle:live', ({ puddle: p }) => {
+      lights.flash(p.x, 1, p.z, VOLT, 46, 9, 1.1);
+      this.bits(p.x, 0.1, p.z, 16, 2, 3.5, VOLT);
+      this.shake(0.12, p.x, p.z);
+    });
+    bus.on('panels:live', ({ x, z }) => {
+      lights.flash(x, 1.6, z, MAGENTA, 34, 12, 0.4);
+      this.shake(0.1, x, z);
+    });
+    // El rebufo del tren: tiembla el andén y vuelan papeles hacia donde va.
+    bus.on('train:pass', ({ track, time }) => {
+      if (Math.abs(player.z - track.z) > 13 || player.x > track.x1 + 9) return;
+      for (let t = 0; t < time; t += 0.09) {
+        this.after(t, () => {
+          this.shake(0.1, player.x, track.z);
+          for (const e of [-1, 1]) {
+            this.particles.emit({
+              kind: chance(0.4) ? Puff.Bit : Puff.Smoke, x: player.x + rand(-9, 9), y: rand(0.1, 1), z: track.z + e * rand(1.6, 2.6),
+              vx: track.dir * rand(8, 15), vy: rand(0.4, 2.4), vz: e * rand(0.5, 2.5), life: rand(0.35, 0.7), size: rand(0.05, 0.12), sizeEnd: rand(0.2, 0.4),
+              color: DUST, colorEnd: DUST, drag: 2,
+            });
+          }
+        });
+      }
+    });
     // La recoge un haz de luz y la nave levanta el polvo del helipuerto.
-    bus.on('level:leave', ({ level: { exit, props } }) => {
+    bus.on('level:leave', ({ level: { exit } }) => {
       if (!exit) return;
       const { x, z } = exit;
       this.pulse(x, 0.05, z, 2.4, 0.3, 0.45, CYAN, 1.4, 0, false);
       this.puff(Puff.Glow, x, 1, z, 1.4, 0.2, 0.35, CYAN);
       this.sparks(x, 0.4, z, 28, 5, 0.7, CYAN, 0, 9, 0);
       lights.flash(x, 1.6, z, CYAN, 70, 9, 0.5);
-      const ship = props.find((p) => p.kind === 'nave');
-      if (!ship) return;
+      const ship = exit.vessel;
+      if (ship.kind !== 'nave') {
+        // La cápsula: saltan los pernos y sale empujada por una llamarada.
+        this.after(0.5, () => {
+          this.dustRing(ship.x, ship.z, 1.2, 18, 8);
+          this.sparks(ship.x, 0.4, ship.z, 34, 12, 0.7, GOLD);
+          lights.flash(ship.x, 1.2, ship.z, FIRE, 120, 13, 0.9);
+          this.shake(0.6, ship.x, ship.z);
+        });
+        for (let i = 0; i < 16; i++) {
+          this.after(0.52 + i * 0.035, () => {
+            for (let j = 0; j < 4; j++) {
+              this.particles.emit({
+                kind: Puff.Fire, x: ship.x + rand(-0.5, 0.5), y: 0.3 + i * 0.12, z: ship.z + rand(-0.5, 0.5), vx: rand(-2, 2), vy: rand(-3, -1), vz: rand(-1, 2),
+                life: rand(0.3, 0.6), size: 0.6, sizeEnd: 1.1, color: FIRE, colorEnd: EMBER, drag: 2.2,
+              });
+            }
+          });
+        }
+        return;
+      }
       for (let i = 0; i < 11; i++) {
         this.after(0.1 + i * 0.13, () => {
           this.dustRing(ship.x, ship.z, 1.2 + i * 0.22, 12, 5 + i * 0.4);
@@ -516,6 +582,7 @@ export class Effects {
       case 'mine': tint = VIOLET; break;
       case 'charge': tint = rgb(0xff5a2a, 1.2); break;
       case 'meteor': tint = ROCK; break;
+      case 'bolt': tint = VOLT; break;
       case 'vertebra': tint = mixRgb(FIRE, ACID, 0.6); break;
       default: tint = b.stacked > 1 ? mixRgb(FIRE, GOLD, 0.7) : FIRE;
     }
@@ -524,6 +591,11 @@ export class Effects {
     const power = b.kind === 'mega' ? 1.5 : b.stacked > 1 ? 1.25 : b.kind === 'boss' ? 0.7 : 1;
     // Lo que revienta por debajo de la plataforma se queda allí.
     this.fireball(b.x, b.y < -1.5 ? b.y : Math.max(0.35, b.y), b.z, b.radius, tint, power);
+    if (b.kind === 'bolt') {
+      this.strikes.push({ x: b.x, z: b.z, age: 0, color: VOLT });
+      this.stage.lights.flash(b.x, 4, b.z, VOLT, 190, 26, 0.3);
+      this.punch = Math.max(this.punch, 0.03);
+    }
     if (b.kind === 'meteor') this.debris.burst(b.x, 0.5, b.z, 0.6, Math.round(10 * this.detail), 7, [STONE, STONE, ROCK]);
     this.stage.lights.flash(b.x, b.y + 1.5, b.z, tint, 17 * b.radius * power, b.radius * 4.6, 0.36);
     this.shake(0.105 * b.radius * (0.8 + power * 0.25), b.x, b.z);
@@ -690,6 +762,17 @@ export class Effects {
     }
   }
 
+  /** Chispas que saltan de los charcos mientras llevan corriente. */
+  private crackle(dt: number): void {
+    const { puddles, grid } = this.world;
+    const list = grid.level.puddles;
+    puddles.charge.forEach((volts, i) => {
+      if (volts < 1 || !chance(dt * 26 * this.detail)) return;
+      const at = grid.center(pick(list[i]!.cells));
+      this.sparks(at.x + rand(-0.6, 0.6), 0.08, at.z + rand(-0.6, 0.6), 4, 4, 0.3, VOLT, 0, 2.4, 0);
+    });
+  }
+
   private ember(): void {
     this.floating(Puff.Glow, rand(0.2, 1.5), [rand(-0.4, 0.4), rand(0.4, 1.1), rand(-0.4, 0.4)], rand(2.2, 4), rand(0.03, 0.07), EMBERS, EMBER);
   }
@@ -722,6 +805,30 @@ export class Effects {
         break;
       case 'criolab':
         this.floating(Puff.Glow, rand(1.5, 4.5), [rand(-0.5, 0.2), rand(-0.9, -0.5), rand(-0.2, 0.4)], rand(3, 4.4), rand(0.025, 0.06), FROST, FROST);
+        break;
+      case 'mercado': {
+        // Vapor de las planchas y humo de la cápsula estrellada.
+        const s = pick(this.world.grid.level.props);
+        if (s.kind === 'puesto') this.smoke(s.x + rand(-1.4, 1.4), 1.3, s.z + 0.5, rand(-0.3, 0.1), rand(0.9, 1.6), rand(-0.2, 0.2), 0.16, 0.7, rand(0.8, 1.4), SMOKE_LIGHT);
+        else if (s.kind === 'escape') {
+          this.smoke(s.x + rand(-0.6, 0.6), 1.2, s.z + rand(-0.6, 0.6), rand(-0.5, 0), rand(1.4, 2.2), rand(-0.3, 0.1), 0.35, 1.3, rand(1.2, 1.9), SMOKE);
+          if (chance(0.4)) this.sparks(s.x + rand(-0.7, 0.7), 1.4, s.z + 0.6, 3, 3, 0.4, GOLD);
+        }
+        break;
+      }
+      case 'anden':
+        this.floating(Puff.Glow, rand(0.2, 2.4), [rand(1, 3), rand(-0.2, 0.3), rand(-0.3, 0.3)], rand(1.6, 2.6), rand(0.018, 0.04), WINDBLOWN, WINDBLOWN);
+        break;
+      case 'club':
+        // Niebla baja de la pista y confeti de luz.
+        if (chance(0.34)) this.smoke(this.world.player.x + rand(-11, 11), 0.15, this.world.player.z + rand(-10, 8), rand(-0.5, 0.5), rand(0.05, 0.2), rand(-0.5, 0.5), 0.8, 1.9, rand(1.6, 2.6), HAZE);
+        else this.floating(Puff.Bit, rand(2, 5), [rand(-0.4, 0.4), rand(-1.2, -0.6), rand(-0.3, 0.3)], rand(2, 3.4), rand(0.03, 0.06), pick([MAGENTA, CYAN, VIOLET]), VIOLET);
+        break;
+      case 'azoteas':
+        this.floating(Puff.Glow, rand(0.2, 3), [rand(-5, -3), rand(-0.3, 0.3), rand(0.4, 1.2)], rand(1.2, 2), rand(0.016, 0.034), WINDBLOWN, WINDBLOWN);
+        break;
+      case 'cima':
+        this.floating(Puff.Glow, rand(0.1, 1.4), [rand(-0.6, 0.3), rand(0.5, 1.5), rand(-0.3, 0.3)], rand(2, 3.6), rand(0.025, 0.055), ASH, EMBER);
         break;
       case 'nucleo':
         this.floating(Puff.Glow, rand(-0.4, 1.4), [rand(-0.5, 0.5), rand(0.8, 2.2), rand(-0.5, 0.5)], rand(1.8, 3.2), rand(0.03, 0.07), PLASMA, VIOLET);
@@ -757,6 +864,7 @@ export class Effects {
     }
     this.recentTimer -= dt;
     this.ambient(dt);
+    this.crackle(dt);
     this.debris.update(dt);
     this.ghosts.update(dt);
     this.stage.lights.update(dt);
@@ -785,6 +893,24 @@ export class Effects {
       const a = p.alpha * (1 - t) * (1 - t * 0.4);
       if (p.dome) d.domes.add(p.x, p.y, p.z, r, p.color, a, p.fill * (1 - t), p.seed);
       else d.markers.ring(Mark.Wave, p.x, p.z, r, p.color, a, 1, 0, 0.045);
+    }
+    for (let i = this.strikes.length - 1; i >= 0; i--) {
+      const s = this.strikes[i]!;
+      s.age += dt;
+      const k = 1 - s.age / STRIKE_LIFE;
+      if (k <= 0) {
+        this.strikes.splice(i, 1);
+        continue;
+      }
+      // Tres quiebros hasta las nubes, distintos en cada fotograma, y una rama suelta.
+      let [x, y, z] = [s.x, 0.05, s.z];
+      for (let j = 1; j <= 4; j++) {
+        const [nx, ny, nz] = [s.x + rand(-0.9, 0.9) * j * 0.55, j * 3.4, s.z - j * 0.5 + rand(-0.5, 0.5) * j * 0.5];
+        d.beams.line(Beam.Bolt, x, y, z, nx, ny, nz, 1.3 * k + 0.35, s.color, 1.5 * k);
+        if (j === 2) d.beams.line(Beam.Bolt, nx, ny, nz, nx + rand(-3, 3), ny - 2.6, nz + rand(-1, 1), 0.6, s.color, k);
+        [x, y, z] = [nx, ny, nz];
+      }
+      d.glows.add(s.x, 0.6, s.z, 5 * k + 1, s.color, k);
     }
     for (let i = this.scorches.length - 1; i >= 0; i--) {
       const s = this.scorches[i]!;

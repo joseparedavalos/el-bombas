@@ -5,6 +5,8 @@ export const estacion: LevelPlan = {
   id: 'estacion',
   name: 'ESTACIÓN ORBITAL',
   route: ['hangar', 'montaje', 'solar', 'criolab', 'nucleo', 'nucleo'],
+  // Ante la cápsula de escape.
+  exit: [25.5, 9],
   sectors: [
     {
       id: 'hangar', name: 'HANGAR 7', color: 0xff8a3a, at: [3, 43],
@@ -50,7 +52,7 @@ export const estacion: LevelPlan = {
       ],
     },
     {
-      id: 'solar', name: 'CAMPO SOLAR', color: 0x4f8cff, at: [58, 27], storm: true,
+      id: 'solar', name: 'CAMPO SOLAR', color: 0x4f8cff, at: [58, 27], storm: 'meteoros',
       plan: [
         '    ...........    ',
         '  ...............  ',
@@ -105,8 +107,8 @@ export const estacion: LevelPlan = {
         '        ............        ',
         '       ..............       ',
         '      ................      ',
-        '     ..................     ',
-        '    .........BB.........    ',
+        '     ........JJ........     ',
+        '    .........JJ.........    ',
         '   ......................   ',
         '  ....OO............OO....  ',
         ' .....OO............OO..... ',

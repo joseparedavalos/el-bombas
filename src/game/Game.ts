@@ -1,7 +1,7 @@
 import { AudioEngine } from '../audio/AudioEngine';
 import { Music } from '../audio/Music';
 import { Sfx } from '../audio/Sfx';
-import { fxTime } from '../gfx/batches';
+import { fxBeat, fxTime } from '../gfx/batches';
 import { DrawList } from '../gfx/DrawList';
 import { Effects } from '../gfx/Effects';
 import { MOODS } from '../gfx/scenery/mood';
@@ -15,6 +15,7 @@ import type { Command } from '../input/InputManager';
 import type { Texture } from 'three';
 import { UI } from '../ui/UI';
 import type { Option } from '../ui/UI';
+import { BEAT } from './config';
 import { firstWave, LEVELS, turnOf } from './level';
 import type { Level } from './level';
 import { clamp, damp } from './math';
@@ -34,7 +35,7 @@ const STEP = 1 / 60;
 /** En móvil, las pantallas de 120 Hz se quedan en 60 FPS: misma fluidez, la mitad de calor. */
 const MOBILE_GAP = 10;
 /** Oleada del escaparate del menú en cada nivel: en la avenida y en el reactor, variadas y sin mini-jefe. */
-const DEMO_WAVES = [8, 14];
+const DEMO_WAVES = [8, 14, 17];
 /** Segundos desde que se sube a la nave hasta que baja el telón. */
 const TAKEOFF = 2.5;
 /** Milisegundos: lo que tarda el telón (o el fondo del menú) en taparlo todo y lo que se deja leer. */
@@ -246,8 +247,10 @@ export class Game {
     this.clock = 0;
     this.input.reset();
     this.world.player.board();
-    const ship = level.props.find((p) => p.kind === 'nave');
-    if (ship) this.stage.rig.glanceAt(ship.x - 4, ship.z, TAKEOFF * 2);
+    const { vessel: { kind, x, z } } = level.exit!;
+    // La nave se va hacia el oeste; la cápsula, hacia el norte.
+    if (kind === 'nave') this.stage.rig.glanceAt(x - 4, z, TAKEOFF * 2);
+    else this.stage.rig.glanceAt(x, z - 3, TAKEOFF * 2);
   }
 
   /** Telón, montaje del nivel que toca y llegada, con todo lo que el jugador lleve ganado. */
@@ -288,7 +291,7 @@ export class Game {
   private showLevel(level: Level): void {
     let next = this.sceneries.get(level);
     if (!next) {
-      next = new Scenery(this.stage, level, this.world.sectors.spansOf(level), this.noise);
+      next = new Scenery(this.stage, level, this.world.sectors.spansOf(level), this.world.puddles.charge, this.noise);
       this.sceneries.set(level, next);
       this.stage.scene.add(next.root);
     }
@@ -408,6 +411,8 @@ export class Game {
       world.animate(dt);
     }
     fxTime.value = world.time;
+    // Sin sonido, lo que baila sigue el tempo de la pista.
+    fxBeat.value = this.music.beat ?? (world.time * BEAT.bpm) / 60;
 
     if (this.demoOver) this.openMenu();
     if (this.phase === 'dying' || this.phase === 'leaving') this.clock += real;

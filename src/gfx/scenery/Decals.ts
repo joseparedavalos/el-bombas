@@ -10,6 +10,7 @@ import type { Run } from './edges';
 import { LIQUID } from './Liquids';
 import { Painter } from './Painter';
 import type { Paint } from './Painter';
+import { SLUM_PAINT, slumGlyphs } from './slumPaint';
 import { STATION_PAINT, stationGlyphs } from './stationPaint';
 import { EDGE } from './structure';
 import type { Mouth } from './structure';
@@ -19,10 +20,11 @@ const YELLOW = PAL.yellow;
 const SHORT: Record<SectorId, string> = {
   plaza: 'PLAZA', neon: 'NEÓN', helipuerto: 'HELIPUERTO', fundicion: 'FUNDICIÓN', muelles: 'MUELLES', jardin: 'JARDÍN',
   hangar: 'HANGAR', montaje: 'MONTAJE', solar: 'CAMPO SOLAR', criolab: 'CRIOLAB', nucleo: 'NÚCLEO',
+  mercado: 'MERCADO', anden: 'ANDÉN', club: 'CLUB', azoteas: 'AZOTEAS', cima: 'LA CIMA',
 };
-const PAINT: Record<SectorId, Paint> = { ...CITY_PAINT, ...STATION_PAINT };
+const PAINT: Record<SectorId, Paint> = { ...CITY_PAINT, ...STATION_PAINT, ...SLUM_PAINT };
 /** Dibujos que solo usa un nivel. */
-const GLYPHS: Record<LevelId, (a: Atlas) => void> = { ciudad: cityGlyphs, estacion: stationGlyphs };
+const GLYPHS: Record<LevelId, (a: Atlas) => void> = { ciudad: cityGlyphs, estacion: stationGlyphs, barrio: slumGlyphs };
 
 const drawAtlas = ({ id: level, sectors }: Level): Atlas => {
   const a = new Atlas(2048, 1024);

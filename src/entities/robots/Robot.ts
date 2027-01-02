@@ -63,6 +63,8 @@ export abstract class Robot implements Vec2 {
   protected readonly pushable: number = 1;
   /** En pleno salto: solo lo detienen los muros. */
   protected airborne = false;
+  /** Segundos que le quedan tieso por una descarga. */
+  protected jolt = 0;
 
   private readonly spawnTime: number;
   private knockX = 0;
@@ -166,8 +168,16 @@ export abstract class Robot implements Vec2 {
       if (this.spawnIn <= 0) this.world.bus.emit('robot:spawn', { robot: this });
       return;
     }
-    this.think(dt);
+    if (this.jolt > 0) {
+      this.jolt -= dt;
+      this.drive(0, 0, 9, dt);
+    } else this.think(dt);
     if (this.alive) this.move(dt);
+  }
+
+  /** Una descarga lo deja tieso. A los jefes ni les hace cosquillas. */
+  shock(seconds: number): void {
+    if (!this.boss && !this.part) this.jolt = Math.max(this.jolt, seconds);
   }
 
   protected move(dt: number): void {
@@ -370,7 +380,7 @@ export abstract class Robot implements Vec2 {
     root.visible = true;
     root.scale.setScalar(base);
     this.flash = Math.max(0, this.flash - dt * 7.5);
-    this.model.mat.flash = this.flash;
+    this.model.mat.flash = this.jolt > 0 ? Math.max(this.flash, Math.random() * 0.7) : this.flash;
     this.hpLag = damp(this.hpLag, clamp01(this.hp / this.maxHp), 5, dt);
     this.barTime = Math.max(0, this.barTime - dt);
     this.pose(dt);

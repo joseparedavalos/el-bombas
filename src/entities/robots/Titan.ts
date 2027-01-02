@@ -66,13 +66,13 @@ export class Titan extends Colossus {
 
   /** Pide una lluvia de meteoros sobre el jugador: el primero, donde está; el resto, alrededor. */
   private shower(): void {
-    const { player: p, meteors } = this.world;
+    const { player: p, storm } = this.world;
     this.alert('roar');
     const n = this.enraged ? SHOWER + 2 : SHOWER;
     for (let i = 0; i < n; i++) {
       const a = rand(0, 6.28);
       const r = i === 0 ? 0 : rand(2, 5.5);
-      meteors.drop(p.x + Math.sin(a) * r, p.z + Math.cos(a) * r, 1.5 + i * 0.24);
+      storm.drop('meteoros', p.x + Math.sin(a) * r, p.z + Math.cos(a) * r, 1.5 + i * 0.24);
     }
   }
 

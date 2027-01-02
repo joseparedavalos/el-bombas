@@ -15,11 +15,13 @@ import { Floor } from './Floor';
 import { makeFloorLayers } from './floorLayers';
 import { Liquids } from './Liquids';
 import { PROP_MODELS } from './props';
+import { Rain } from './Rain';
 import { PROP_SHADES } from './shades';
 import { Signs } from './Signs';
 import { buildEdges, findMouths } from './structure';
 import { THEMES } from './theme';
 import type { Backdrop, Extras } from './theme';
+import { Wet } from './wet';
 
 /** Todo lo que se ve de un nivel y no se mueve por las reglas: distritos, puentes, fondo y sus animaciones. */
 export class Scenery {
@@ -34,18 +36,23 @@ export class Scenery {
   private readonly bridges: Bridges;
   private readonly signs: Signs;
   private readonly extras: Extras;
+  private readonly wet: Wet | null;
+  private readonly rain: Rain | null;
   private t = 0;
 
-  constructor(private readonly stage: Stage, readonly level: Level, private readonly spans: readonly Span[], noise: Texture) {
+  /** `charge` = tensión de cada charco, tal como la lleva la simulación. */
+  constructor(private readonly stage: Stage, readonly level: Level, private readonly spans: readonly Span[], charge: readonly number[], noise: Texture) {
     const anisotropy = Math.min(8, stage.renderer.capabilities.getMaxAnisotropy());
     const theme = THEMES[level.id];
     const runs = findRuns(level);
     const mouths = findMouths(level, runs);
     const mat = new SurfaceMaterial({ color: 0x8fb0ff, strength: 0.1 });
-    // La nave de salida despega: es una pieza aparte.
-    const props = level.props.filter((p) => !(level.exit && p.kind === 'nave'));
+    // Lo que lleva al nivel siguiente despega: es una pieza aparte.
+    const props = level.props.filter((p) => p !== level.exit?.vessel);
 
-    this.floor = new Floor(level, makeFloorLayers(theme.finishes, stage.highDetail, anisotropy));
+    this.wet = theme.wet ? new Wet(level, stage, charge) : null;
+    this.rain = this.wet && new Rain(stage, this.wet.mask);
+    this.floor = new Floor(level, makeFloorLayers(theme.finishes, stage.highDetail, anisotropy), this.wet);
     this.backdrop = theme.backdrop(stage);
     this.signs = new Signs(level, theme.signs, anisotropy, fxTime, mouths);
     this.bridges = new Bridges(level, spans, mat);
@@ -53,6 +60,7 @@ export class Scenery {
       this.floor.mesh, this.backdrop.root, new Liquids(level, noise).mesh,
       new Decals(level, noise, anisotropy, runs, mouths).mesh, this.signs.mesh, this.bridges.root,
     );
+    if (this.rain) this.root.add(this.rain.mesh);
 
     // Dos mallas por distrito: lo que se apoya en el suelo y lo que rodea y cuelga de la plataforma.
     for (const sector of level.sectors) {
@@ -102,6 +110,8 @@ export class Scenery {
     const gates = this.signs.gates.value;
     for (const [i, s] of this.spans.entries()) gates[i] = s.t < 0 ? 0 : damp(gates[i]!, 1.05, s.t > 900 ? 60 : 3.2, dt);
     this.extras.update(this.t, this.lift);
+    this.wet?.update();
+    this.rain?.update();
 
     this.floor.pulse = 0.9 + 0.1 * Math.sin(this.t * 1.9);
     this.floor.alarm = this.alarm * (0.55 + 0.45 * Math.sin(this.t * 5.5));

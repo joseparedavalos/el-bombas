@@ -4,6 +4,7 @@ import {
   OneMinusSrcAlphaFactor, ShaderMaterial, SphereGeometry,
 } from 'three';
 import type { IUniform, Side, Texture } from 'three';
+import { CELL } from '../game/config';
 
 /*
  * Lotes en "modo inmediato": cada fotograma se vacían, las mecánicas empujan
@@ -21,6 +22,8 @@ const quad = (y0: number): BufferGeometry => {
 };
 
 /** Reloj de shaders compartido por todos los efectos (tiempo de juego). */
+/** Negras que lleva la música: lo que baila (pista, altavoces, focos) va con ella. */
+export const fxBeat: IUniform<number> = { value: 0 };
 export const fxTime: IUniform<number> = { value: 0 };
 
 export const premultiplied = (
@@ -136,11 +139,13 @@ export const enum Mark {
   Aura = 9,
   /** Flecha de la guía hacia el siguiente distrito. */
   Guide = 10,
+  /** Panel cuadrado del suelo. progress 0→1 = tiempo hasta la descarga, extra = corriente. */
+  Tile = 11,
 }
 
 export class Markers extends Batch {
   constructor() {
-    super(quad(-1), 128, [['iA', 4], ['iB', 4], ['iC', 4], ['iD', 3]], premultiplied(
+    super(quad(-1), 256, [['iA', 4], ['iB', 4], ['iC', 4], ['iD', 3]], premultiplied(
       /* glsl */ `
       attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec3 iD;
       varying vec2 vP; varying vec4 vColor; varying vec4 vK; varying float vR;
@@ -235,6 +240,21 @@ export class Markers extends Batch {
         } else if ( style == 9 ) {
           float seg = step( 0.5, fract( turn * 2.0 + uTime * 0.6 ) );
           light = line( d - 0.92, 0.05, aa ) * seg * 1.5 + pow( max( 0.0, 1.0 - d ), 2.0 ) * 0.35;
+        } else if ( style == 11 ) {
+          // Panel: un marco que se va llenando desde el centro y, al dar corriente, culebrinas.
+          vec2 q = abs( vP );
+          float m2 = max( q.x, q.y );
+          float fw = fwidth( m2 );
+          float inner = 1.0 - smoothstep( 0.9 - fw, 0.9, m2 );
+          float frame = inner * smoothstep( 0.8 - fw, 0.8, m2 );
+          float fill = inner * ( 1.0 - smoothstep( vK.y * 0.82 - fw, vK.y * 0.82, m2 ) );
+          float blink = 0.6 + 0.4 * sin( uTime * ( 10.0 + 16.0 * vK.y ) );
+          light = ( frame * 1.1 + fill * ( 0.16 + 0.3 * vK.y ) + inner * 0.06 ) * blink;
+          float a = sin( vP.x * 3.1 + vColor.r * 7.0 + uTime * 21.0 + sin( vP.y * 5.0 - uTime * 17.0 ) * 1.6 ) + sin( vP.y * 3.7 - uTime * 24.0 + sin( vP.x * 4.0 + uTime * 13.0 ) * 1.5 );
+          float web = 1.0 - smoothstep( 0.0, 0.3, abs( a ) );
+          light = mix( light, inner * ( 0.5 + web * 1.9 ) + frame * 0.8, vK.z );
+          col = mix( col, mix( col, vec3( 1.0 ), 0.5 * web ), vK.z );
+          cover = inner * 0.22;
         } else {
           // Punta de flecha hacia delante, con un eco más tenue detrás.
           float tip = vP.y + abs( vP.x ) * 0.95;
@@ -264,6 +284,11 @@ export class Markers extends Batch {
   /** Dibujo orientado (flechas) centrado en (x, z), que apunta hacia `heading`. */
   arrow(style: Mark, x: number, z: number, heading: number, halfLength: number, halfWidth: number, color: RGB, alpha: number): void {
     this.push(style, x, 0.03, z, halfLength, color, alpha, 1, 0, Math.sin(heading), Math.cos(heading), halfWidth);
+  }
+
+  /** Panel de una celda centrado en (x, z). */
+  tile(x: number, z: number, color: RGB, alpha: number, progress: number, live: number): void {
+    this.push(Mark.Tile, x, 0.028, z, CELL / 2, color, alpha, progress, live, 0, 1, CELL / 2);
   }
 
   private push(

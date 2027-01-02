@@ -1,4 +1,5 @@
 import { CELL } from './config';
+import { barrio } from './maps/barrio';
 import { ciudad } from './maps/ciudad';
 import { estacion } from './maps/estacion';
 
@@ -21,20 +22,27 @@ export const enum Tile {
   Bridge = 4,
 }
 
-export type LevelId = 'ciudad' | 'estacion';
+export type LevelId = 'ciudad' | 'estacion' | 'barrio';
 
 export type CitySector = 'plaza' | 'neon' | 'helipuerto' | 'fundicion' | 'muelles' | 'jardin';
 export type StationSector = 'hangar' | 'montaje' | 'solar' | 'criolab' | 'nucleo';
-export type SectorId = CitySector | StationSector;
+export type SlumSector = 'mercado' | 'anden' | 'club' | 'azoteas' | 'cima';
+export type SectorId = CitySector | StationSector | SlumSector;
 
 export type CityProp =
   | 'generador' | 'edificio' | 'expendedora' | 'quiosco' | 'coche' | 'nave' | 'barrera'
   | 'horno' | 'crisol' | 'contenedor' | 'arbol' | 'holoarbol';
 export type StationProp = 'brazo' | 'prensa' | 'panel' | 'antena' | 'capsula' | 'tanque' | 'bobina' | 'consola';
-export type PropKind = CityProp | StationProp;
+export type SlumProp =
+  | 'escape' | 'local' | 'puesto' | 'farol' | 'clima' | 'deposito' | 'altavoz' | 'cabina' | 'barra' | 'sofa'
+  | 'columna' | 'banco' | 'tunel' | 'pararrayos' | 'valla' | 'guardian';
+export type PropKind = CityProp | StationProp | SlumProp;
 
 /** De qué son los canales y estanques de un distrito. */
 export type LiquidKind = 'lava' | 'water' | 'coolant' | 'plasma';
+
+/** Lo que cae del cielo durante el combate en los distritos sin techo. */
+export type Storm = 'meteoros' | 'rayos';
 
 /** Hacia dónde lleva una cinta transportadora lo que tenga encima. */
 export const enum Flow {
@@ -55,8 +63,9 @@ export const FLOW_DIR: Record<Flow, readonly [number, number]> = {
  *
  *   ' ' abismo    '.' suelo    ':' suelo secundario (aceras, rejillas…)    '~' lava, agua…
  *   '^' '>' 'v' '<' cinta transportadora, según hacia dónde avanza
+ *   ',' ';' charco, sobre el suelo o sobre el secundario    '=' vía del tren, siempre de este a oeste
  *
- * Las mayúsculas son objetos macizos: cada grupo de letras iguales que se tocan
+ * Las demás letras son objetos macizos: cada grupo de letras iguales que se tocan
  * es un solo objeto. Dos letras para lo mismo permiten ponerlos pegados.
  */
 const PROPS: Record<string, { kind: PropKind; top: number }> = {
@@ -83,7 +92,27 @@ const PROPS: Record<string, { kind: PropKind; top: number }> = {
   W: { kind: 'tanque', top: 2 },
   O: { kind: 'bobina', top: 2.4 },
   X: { kind: 'consola', top: 1.05 },
+  J: { kind: 'escape', top: 1.9 },
+  l: { kind: 'local', top: 6 },
+  o: { kind: 'local', top: 6 },
+  p: { kind: 'puesto', top: 1.9 },
+  f: { kind: 'farol', top: 2.2 },
+  c: { kind: 'clima', top: 1.25 },
+  k: { kind: 'deposito', top: 2.6 },
+  a: { kind: 'altavoz', top: 2.5 },
+  j: { kind: 'cabina', top: 1.5 },
+  b: { kind: 'barra', top: 1.05 },
+  s: { kind: 'sofa', top: 0.75 },
+  m: { kind: 'columna', top: 2.8 },
+  n: { kind: 'banco', top: 0.6 },
+  u: { kind: 'tunel', top: 6 },
+  r: { kind: 'pararrayos', top: 2.4 },
+  e: { kind: 'valla', top: 2.6 },
+  g: { kind: 'guardian', top: 2.1 },
 };
+const WET = ',;';
+const SIDE = ':;';
+const RAIL = '=';
 
 /** Tamaño de todos los mapas, en celdas. Par, para que haya una esquina de celda justo en el origen del mundo. */
 export const COLS = 78;
@@ -101,8 +130,9 @@ export interface SectorPlan {
   /** Esquina noroeste (columna, fila) en el mapa. */
   at: readonly [number, number];
   liquid?: LiquidKind;
-  /** Durante el combate caen meteoros. */
-  storm?: boolean;
+  storm?: Storm;
+  /** Su suelo secundario es una pista de baile que suelta descargas al compás. */
+  beat?: boolean;
   plan: readonly string[];
 }
 
@@ -120,7 +150,7 @@ export interface LevelPlan {
   name: string;
   /** Distrito de cada una de sus oleadas. */
   route: readonly SectorId[];
-  /** Celda (columna, fila) por la que se sale hacia el nivel siguiente. */
+  /** Celda (columna, fila) por la que se sale hacia el nivel siguiente. Con decimales si cae entre dos. */
   exit?: readonly [number, number];
   sectors: readonly SectorPlan[];
   bridges: readonly BridgePlan[];
@@ -139,13 +169,34 @@ export interface Prop {
   readonly seed: number;
 }
 
+/** Charco: en cuanto le llega una explosión se electrifica entero. */
+export interface Puddle {
+  readonly index: number;
+  readonly sector: number;
+  readonly cells: readonly number[];
+  readonly x: number;
+  readonly z: number;
+}
+
+/** Vía del tren: una franja de suelo de este a oeste. */
+export interface Track {
+  readonly index: number;
+  readonly sector: number;
+  readonly z: number;
+  readonly x0: number;
+  readonly x1: number;
+  /** Sentido de la marcha: 1 hacia el este, −1 hacia el oeste. */
+  readonly dir: 1 | -1;
+}
+
 export interface Sector {
   readonly index: number;
   readonly id: SectorId;
   readonly name: string;
   readonly color: number;
   readonly liquid: LiquidKind;
-  readonly storm: boolean;
+  readonly storm: Storm | null;
+  readonly beat: boolean;
   /** Rectángulo en metros. */
   readonly x0: number;
   readonly z0: number;
@@ -177,16 +228,36 @@ export interface Level {
   readonly top: Float32Array;
   /** Cintas transportadoras: un `Flow` por celda. */
   readonly flow: Uint8Array;
+  /** Charcos y vías: su índice más uno, o 0 donde no hay. */
+  readonly wet: Uint8Array;
+  readonly rail: Uint8Array;
+  readonly puddles: readonly Puddle[];
+  readonly tracks: readonly Track[];
   readonly sectors: readonly Sector[];
   readonly bridges: readonly Bridge[];
   readonly props: readonly Prop[];
   /** Distrito de cada oleada. */
   readonly route: readonly Sector[];
-  /** Dónde se embarca hacia el nivel siguiente, si no se pasa directamente. */
-  readonly exit: { readonly x: number; readonly z: number; readonly sector: Sector } | null;
+  /** Dónde se embarca hacia el nivel siguiente, y en qué. Sin salida, el nivel es el último. */
+  readonly exit: { readonly x: number; readonly z: number; readonly sector: Sector; readonly vessel: Prop } | null;
 }
 
 const NEIGHBOURS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+
+/** Celdas unidas a (c, r) por los lados que cumplen `same`. */
+const flood = (c: number, r: number, same: (c: number, r: number) => boolean): [number, number][] => {
+  const out: [number, number][] = [[c, r]];
+  const seen = new Set([r * COLS + c]);
+  for (let i = 0; i < out.length; i++) {
+    for (const [dc, dr] of NEIGHBOURS) {
+      const [cc, rr] = [out[i]![0] + dc, out[i]![1] + dr];
+      if (seen.has(rr * COLS + cc) || !same(cc, rr)) continue;
+      seen.add(rr * COLS + cc);
+      out.push([cc, rr]);
+    }
+  }
+  return out;
+};
 
 const build = (level: LevelPlan, order: number): Level => {
   const n = COLS * ROWS;
@@ -195,64 +266,71 @@ const build = (level: LevelPlan, order: number): Level => {
   const sectorOf = new Uint8Array(n).fill(NO_SECTOR);
   const top = new Float32Array(n);
   const flow = new Uint8Array(n);
+  const wet = new Uint8Array(n);
+  const rail = new Uint8Array(n);
   const props: Prop[] = [];
+  const puddles: Puddle[] = [];
+  const tracks: Track[] = [];
 
-  const sectors = level.sectors.map(({ id, name, color, at: [c0, r0], liquid = 'lava', storm = false, plan }, index): Sector => {
+  const sectors = level.sectors.map(({ id, name, color, at: [c0, r0], liquid = 'lava', storm = null, beat = false, plan }, index): Sector => {
     const w = plan[0]!.length;
     const floor: number[] = [];
     const seen = new Set<number>();
     const at = (c: number, r: number): string => plan[r]?.[c] ?? ' ';
+    const cell = (c: number, r: number): number => (r0 + r) * COLS + c0 + c;
+    /** Rectángulo que ocupa un grupo de celdas: centro en metros y tamaño en celdas. */
+    const bounds = (group: readonly [number, number][]): Pick<Prop, 'x' | 'z' | 'w' | 'd'> => {
+      const cs = group.map(([c]) => c);
+      const rs = group.map(([, r]) => r);
+      const [cMin, cMax, rMin, rMax] = [Math.min(...cs), Math.max(...cs), Math.min(...rs), Math.max(...rs)];
+      return {
+        w: cMax - cMin + 1, d: rMax - rMin + 1,
+        x: (c0 + (cMin + cMax + 1) / 2) * CELL - HALF_W,
+        z: (r0 + (rMin + rMax + 1) / 2) * CELL - HALF_D,
+      };
+    };
     plan.forEach((line, r) => {
       if (line.length !== w) throw new Error(`${id}: la fila ${r} mide ${line.length} y no ${w}`);
       for (let c = 0; c < w; c++) {
         const ch = at(c, r);
         if (ch === ' ') continue;
-        const i = (r0 + r) * COLS + c0 + c;
+        const i = cell(c, r);
         sectorOf[i] = index;
         if (ch === '~') {
           tile[i] = Tile.Liquid;
           continue;
         }
-        tile[i] = ch === ':' ? Tile.Side : Tile.Main;
+        tile[i] = SIDE.includes(ch) ? Tile.Side : Tile.Main;
         flow[i] = FLOWS[ch] ?? Flow.None;
         const p = PROPS[ch];
         ground[i] = p ? Solid.Block : Solid.Empty;
-        if (!p) {
-          floor.push(i);
-          continue;
+        if (p) top[i] = p.top;
+        else floor.push(i);
+        if (seen.has(i)) continue;
+
+        // Las letras iguales que se tocan son un solo objeto, un solo charco o una sola vía.
+        const wetHere = WET.includes(ch);
+        if (!p && !wetHere && ch !== RAIL) continue;
+        const group = flood(c, r, (cc, rr) => (wetHere ? WET.includes(at(cc, rr)) : at(cc, rr) === ch));
+        for (const [cc, rr] of group) seen.add(cell(cc, rr));
+        const box = bounds(group);
+        if (p) props.push({ kind: p.kind, sector: index, seed: props.length, top: p.top, ...box });
+        else if (wetHere) {
+          const cells = group.map(([cc, rr]) => cell(cc, rr));
+          puddles.push({ index: puddles.length, sector: index, cells, x: box.x, z: box.z });
+          for (const k of cells) wet[k] = puddles.length;
+        } else {
+          const half = (box.w * CELL) / 2;
+          tracks.push({ index: tracks.length, sector: index, z: box.z, x0: box.x - half, x1: box.x + half, dir: tracks.length % 2 ? -1 : 1 });
+          for (const [cc, rr] of group) rail[cell(cc, rr)] = tracks.length;
         }
-        top[i] = p.top;
-        if (seen.has(r * w + c)) continue;
-        // Inunda el grupo de letras iguales para saber cuánto mide el objeto.
-        let [cMin, cMax, rMin, rMax] = [c, c, r, r];
-        const stack: [number, number][] = [[c, r]];
-        seen.add(r * w + c);
-        for (let s = stack.pop(); s; s = stack.pop()) {
-          const [cc, rr] = s;
-          cMin = Math.min(cMin, cc);
-          cMax = Math.max(cMax, cc);
-          rMin = Math.min(rMin, rr);
-          rMax = Math.max(rMax, rr);
-          for (const [dc, dr] of NEIGHBOURS) {
-            const k = (rr + dr) * w + cc + dc;
-            if (at(cc + dc, rr + dr) !== ch || seen.has(k)) continue;
-            seen.add(k);
-            stack.push([cc + dc, rr + dr]);
-          }
-        }
-        props.push({
-          kind: p.kind, sector: index, seed: props.length, top: p.top,
-          w: cMax - cMin + 1, d: rMax - rMin + 1,
-          x: (c0 + (cMin + cMax + 1) / 2) * CELL - HALF_W,
-          z: (r0 + (rMin + rMax + 1) / 2) * CELL - HALF_D,
-        });
       }
     });
     const x0 = c0 * CELL - HALF_W;
     const z0 = r0 * CELL - HALF_D;
     const x1 = x0 + w * CELL;
     const z1 = z0 + plan.length * CELL;
-    return { index, id, name, color, liquid, storm, x0, z0, x1, z1, x: (x0 + x1) / 2, z: (z0 + z1) / 2, floor };
+    return { index, id, name, color, liquid, storm, beat, x0, z0, x1, z1, x: (x0 + x1) / 2, z: (z0 + z1) / 2, floor };
   });
 
   const find = (id: SectorId): number => {
@@ -288,14 +366,22 @@ const build = (level: LevelPlan, order: number): Level => {
 
   const route = level.route.map((id) => sectors[find(id)]!);
   const [c, r] = level.exit ?? [-1, -1];
+  const at = { x: (c + 0.5) * CELL - HALF_W, z: (r + 0.5) * CELL - HALF_D };
+  const far = (p: Prop): number => Math.hypot(p.x - at.x, p.z - at.z);
   const exit = c < 0 ? null : {
-    x: (c + 0.5) * CELL - HALF_W, z: (r + 0.5) * CELL - HALF_D, sector: sectors[sectorOf[r * COLS + c]!]!,
+    ...at,
+    sector: sectors[sectorOf[Math.floor(r) * COLS + Math.floor(c)]!]!,
+    // Se sube a lo que haya justo al lado.
+    vessel: props.reduce((a, b) => (far(b) < far(a) ? b : a)),
   };
-  return { index: order, id: level.id, name: level.name, ground, tile, sectorOf, top, flow, sectors, bridges, props, route, exit };
+  return {
+    index: order, id: level.id, name: level.name, ground, tile, sectorOf, top, flow, wet, rail, puddles, tracks,
+    sectors, bridges, props, route, exit,
+  };
 };
 
 /** Los niveles, en el orden en que se juegan. */
-export const LEVELS: readonly Level[] = [ciudad, estacion].map(build);
+export const LEVELS: readonly Level[] = [ciudad, estacion, barrio].map(build);
 
 /** Oleadas que tiene una vuelta completa a todos los niveles. */
 export const WAVES_PER_LAP = LEVELS.reduce((n, l) => n + l.route.length, 0);
@@ -306,7 +392,7 @@ export interface Turn {
   /** 1 = la primera de su nivel. */
   readonly local: number;
   readonly lap: number;
-  /** Nivel tal como se lo contamos al jugador: 1, 2 y, en la segunda vuelta, 3, 4… */
+  /** Nivel tal como se lo contamos al jugador: 1, 2, 3 y, en la segunda vuelta, 4, 5… */
   readonly stage: number;
   readonly sector: Sector;
 }

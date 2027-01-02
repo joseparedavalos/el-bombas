@@ -17,14 +17,14 @@ export interface HazardSpec {
   time: number;
   damage: number;
   color: RGB;
-  /** Si deja de pelear antes del impacto, el ataque se cancela. Los meteoros no tienen dueño. */
+  /** Si deja de pelear antes del impacto, el ataque se cancela. Lo que cae del cielo no tiene dueño. */
   owner?: Robot;
   /** Boca desde la que sale el proyectil de mortero, si lo hay. */
   shell?: { x: number; y: number; z: number };
   /** Golpe cuerpo a cuerpo: hace daño sin explosión. */
   quiet?: boolean;
-  /** Roca que cae del cielo: hiere a cualquiera que pille debajo. */
-  meteor?: boolean;
+  /** Roca o rayo que cae del cielo: hiere a cualquiera que pille debajo. */
+  sky?: 'meteor' | 'bolt';
 }
 
 interface Hazard extends HazardSpec {
@@ -59,7 +59,7 @@ export class HazardSystem {
 
   add(spec: HazardSpec): void {
     // Lo que caería al abismo ni se dispara.
-    if ((spec.shell || spec.meteor) && this.world.grid.hollow(spec.x, spec.z)) return;
+    if ((spec.shell || spec.sky === 'meteor') && this.world.grid.hollow(spec.x, spec.z)) return;
     this.list.push({ ...spec, t: 0, fade: 0 });
   }
 
@@ -93,8 +93,8 @@ export class HazardSystem {
       }
       const { bombs } = this.world;
       bombs.blast({
-        kind: h.meteor ? 'meteor' : 'boss', x: h.x, y: 0.4, z: h.z, radius: h.radius,
-        damage: h.meteor ? BLASTS.meteor.damage : 0, depth: 0, chain: h.meteor ? bombs.newChain() : 0,
+        kind: h.sky ?? 'boss', x: h.x, y: 0.4, z: h.z, radius: h.radius,
+        damage: h.sky ? BLASTS[h.sky].damage : 0, depth: 0, chain: h.sky ? bombs.newChain() : 0,
         host: null, hostDamage: 0, stacked: 1, playerDamage: h.damage, color: h.color,
       });
     }
@@ -106,7 +106,8 @@ export class HazardSystem {
       const k = clamp01(h.t / h.time);
       const a = h.fade > 0 ? h.fade / FADE : 1;
       d.markers.ring(Mark.Danger, h.x, h.z, h.radius, h.color, a, k);
-      if (h.meteor && rocks < ROCKS) this.drawRock(d, h, rocks++);
+      if (h.sky === 'meteor' && rocks < ROCKS) this.drawRock(d, h, rocks++);
+      else if (h.sky === 'bolt') HazardSystem.drawCharge(d, h, k);
       if (!h.shell || h.fade > 0) continue;
       const s = h.shell;
       const at = (t: number): [number, number, number] => [
@@ -122,6 +123,19 @@ export class HazardSystem {
     }
     this.rocks.count = rocks;
     if (rocks > 0) this.rocks.instanceMatrix.needsUpdate = true;
+  }
+
+  /** El aire se carga antes de un rayo: hilos de luz que suben, cada vez más. */
+  private static drawCharge(d: DrawList, h: Hazard, k: number): void {
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.2566 + h.t * (2 + 5 * k);
+      const r = h.radius * (0.95 - 0.55 * k);
+      const up = (h.t * 2.4 + i * 0.37) % 1;
+      const x = h.x + Math.sin(a) * r;
+      const z = h.z + Math.cos(a) * r;
+      d.beams.line(Beam.Bolt, x, up * 1.2, z, x, 0.5 + up * 2.6 * (0.4 + k), z, 0.12 + 0.12 * k, h.color, 0.4 + 0.8 * k);
+    }
+    d.glows.add(h.x, 0.5 + k * 2.2, h.z, 0.5 + 1.5 * k * k, h.color, 0.3 + k * k);
   }
 
   private drawRock(d: DrawList, h: Hazard, i: number): void {

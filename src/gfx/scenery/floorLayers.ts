@@ -7,6 +7,7 @@ import type { Ctx } from '../textures';
 import { asphalt, concrete, hex, paving, plate } from './cityFloors';
 import { fill } from './paint';
 import type { Layer } from './paint';
+import { dance, lounge, metro, street, tar, throne } from './slumFloors';
 import { cell, core, cryo, hull } from './stationFloors';
 
 /** Acabados de suelo. Cada nivel elige los suyos: uno por capa de textura. */
@@ -27,11 +28,24 @@ export const enum Finish {
   Cryo = 7,
   /** Losas oscuras del reactor, con venas de luz. */
   Core = 8,
+  /** Losas de calle, parcheadas y con canaletas. */
+  Street = 9,
+  /** Baldosa de andén. */
+  Metro = 10,
+  /** Mármol negro del club. */
+  Lounge = 11,
+  /** Paneles de luz de la pista de baile. */
+  Dance = 12,
+  /** Tela asfáltica de azotea. */
+  Tar = 13,
+  /** Piedra negra con la hoja de cáñamo grabada. */
+  Throne = 14,
 }
 
 const LAYERS: Record<Finish, Layer> = {
   [Finish.Plate]: plate, [Finish.Asphalt]: asphalt, [Finish.Paving]: paving, [Finish.Concrete]: concrete, [Finish.Hex]: hex,
   [Finish.Hull]: hull, [Finish.Cell]: cell, [Finish.Cryo]: cryo, [Finish.Core]: core,
+  [Finish.Street]: street, [Finish.Metro]: metro, [Finish.Lounge]: lounge, [Finish.Dance]: dance, [Finish.Tar]: tar, [Finish.Throne]: throne,
 };
 
 export interface FloorLayers {

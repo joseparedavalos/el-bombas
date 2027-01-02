@@ -1,7 +1,7 @@
 import { CELL } from '../../game/config';
 import type { Level, Prop, PropKind } from '../../game/level';
 import type { Kit } from '../Kit';
-import { towerOf } from './props';
+import { towerOf } from './tower';
 
 /*
  * Siluetas de los objetos fijos para el mapa de sombras. Un pelo más pequeñas
@@ -94,4 +94,60 @@ export const PROP_SHADES: Record<PropKind, (k: Kit, p: Prop, level: Level) => vo
     drum(k, 0.74, 2.4, 0, 1.6, 0);
   },
   consola: (k, p) => box(k, p.w * CELL - 0.26, 0.86, 1.04, 0, 0.44, -0.08),
+
+  escape: (k, _p, level) => {
+    if (level.id === 'barrio') k.cyl(1.05, 0.8, 2.3, 12, { color: 0, at: [0.5, 1, 0.2], rot: [-0.3, 0.35, 0.38], bevel: 0 });
+    else k.cyl(1.14, 0.7, 2.9, 12, { color: 0, at: [0, 1.5, 0], bevel: 0 });
+  },
+  local: (k, p, level) => {
+    const { h, d, z } = towerOf(p, level);
+    box(k, p.w * CELL - 0.12, h - 0.1, d - 0.12, 0, h / 2 - 0.05, z);
+  },
+  puesto: (k, p) => {
+    const [w, d] = [p.w * CELL - 0.24, p.d * CELL];
+    box(k, w - 0.3, 0.92, 0.7, 0, 0.5, 0.64);
+    box(k, w - 0.2, 1.8, 0.44, 0, 0.9, -d / 2 + 0.42);
+    k.box(w + 0.2, 0.05, d - 0.3, { color: 0, at: [0, 2.1, 0.1], rot: [0.2, 0, 0], bevel: 0 });
+  },
+  farol: (k) => {
+    drum(k, 0.34, 0.3, 0, 0.15, 0);
+    box(k, 0.2, 2.9, 0.2, 0, 1.5, 0);
+    box(k, 2.3, 0.08, 0.26, 0, 2.94, 0.14);
+  },
+  clima: (k) => box(k, 2.56, 0.98, 2.42, 0, 0.5, 0),
+  deposito: (k) => {
+    drum(k, 1.06, 1.9, 0, 2, 0);
+    k.radial(4, () => box(k, 0.18, 1.1, 0.18, 0, 0.56, 1.08), Math.PI / 4);
+  },
+  altavoz: (k) => box(k, 2.5, 2.5, 1.3, 0, 1.26, 0.04),
+  cabina: (k, p) => {
+    box(k, p.w * CELL - 1.4, 1.34, 1, 0, 0.68, 0.4);
+    box(k, 0.6, 2.1, 0.4, 0, 1.1, -0.5);
+    box(k, p.w * CELL - 1.8, 0.14, 0.14, 0, 3.5, -1.2);
+  },
+  barra: (k, p) => box(k, p.w * CELL - 0.24, 0.96, p.d * CELL - 0.16, 0, 0.49, 0),
+  sofa: (k, p) => box(k, p.w * CELL - 0.34, 0.5, p.d * CELL - 0.34, 0, 0.26, 0),
+  columna: (k) => {
+    box(k, 0.78, 3, 0.78, 0, 1.5, 0);
+    box(k, 1.2, 0.3, 1.2, 0, 2.98, 0);
+  },
+  banco: (k, p) => {
+    box(k, p.w * CELL - 0.4, 0.06, 0.74, 0, 0.48, -0.02);
+    box(k, p.w * CELL - 0.4, 0.4, 0.06, 0, 0.76, -0.46);
+  },
+  tunel: (k, p) => box(k, p.w * CELL - 0.2, 5.4, p.d * CELL - 0.1, 0, 2.72, 0),
+  pararrayos: (k) => {
+    drum(k, 0.28, 1.7, 0, 0.9, 0);
+    box(k, 0.1, 2.4, 0.1, 0, 2.9, 0);
+  },
+  valla: (k, p) => {
+    const w = p.w * CELL - 0.2;
+    k.box(w - 0.06, 1.9, 0.12, { color: 0, at: [0, 1.86, -0.12], rot: [-0.42, 0, 0], bevel: 0 });
+    for (const s of [-1, 1]) box(k, 0.18, 2.5, 0.18, s * (w / 2 - 0.3), 1.3, -0.3);
+  },
+  guardian: (k) => {
+    box(k, 2.4, 0.78, 2.4, 0, 0.4, 0);
+    box(k, 1, 1, 1.5, 0, 1.3, -0.1);
+    box(k, 0.84, 0.74, 0.76, 0, 2.3, 0.4);
+  },
 };

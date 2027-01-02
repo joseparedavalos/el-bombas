@@ -9,6 +9,7 @@ import { Kit } from '../Kit';
 import { makeBelts } from './Belts';
 import { truss } from './stationDecor';
 import type { Extras, ExtrasMaker } from './theme';
+import { makeVessel } from './vessel';
 
 /*
  * Lo que se mueve en la estación sin afectar a las reglas: brazos, prensa,
@@ -248,6 +249,7 @@ export const stationExtras: ExtrasMaker = (level, mat): Extras => {
   power.renderOrder = 2.6;
   power.frustumCulled = false;
   const frame = new Mesh(spine(), mat);
+  const pod = makeVessel(level, mat);
 
   const m = new Matrix4();
   const q = new Quaternion();
@@ -269,7 +271,8 @@ export const stationExtras: ExtrasMaker = (level, mat): Extras => {
     return smooth(clamp01((u < 1 ? u : 2 - u) * 1.5 - 0.25));
   };
 
-  const update = (t: number): void => {
+  const update = (t: number, lift: number): void => {
+    pod.fly(lift);
     arms.forEach((a, i) => {
       const k = swing(t * 0.17 + i * 0.31);
       const west = a.x < 4.5;
@@ -319,7 +322,7 @@ export const stationExtras: ExtrasMaker = (level, mat): Extras => {
     });
     rocks.instanceMatrix.needsUpdate = true;
   };
-  update(0);
+  update(0, 0);
   for (const o of [uppers, fores, line, rings]) {
     o.computeBoundingSphere();
     o.boundingSphere!.radius += 3;
@@ -330,5 +333,5 @@ export const stationExtras: ExtrasMaker = (level, mat): Extras => {
   const still: Object3D[] = [uppers, fores, line, rings, rocks, power, frame];
   const belts = makeBelts(level);
   if (belts) still.push(belts);
-  return { still, moving: [ram, radio], update };
+  return { still, moving: [ram, radio, pod.root], update };
 };

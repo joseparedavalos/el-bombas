@@ -2,7 +2,7 @@ import {
   BufferGeometry, ClampToEdgeWrapping, Color, Float32BufferAttribute, HalfFloatType, LinearFilter, Mesh, NoBlending,
   OrthographicCamera, ShaderMaterial, UnsignedByteType, Vector2, WebGLRenderTarget,
 } from 'three';
-import type { Camera, IUniform, Scene, WebGLRenderer } from 'three';
+import type { Camera, IUniform, Scene, Texture, WebGLRenderer } from 'three';
 
 const VERT = /* glsl */ `
 varying vec2 vUv;
@@ -24,6 +24,9 @@ export class PostFX {
   readonly hurtColor: IUniform<Color> = { value: new Color(1, 0.03, 0.02) };
   /** Desatura la imagen (pausa y muerte). */
   readonly fade: IUniform<number> = { value: 0 };
+  /** Luces del fotograma anterior, desenfocadas, y cuánto las devuelve un suelo mojado (0 = no hay). */
+  readonly mirror: IUniform<Texture | null> = { value: null };
+  readonly mirrorGain: IUniform<number> = { value: 0 };
   bloom = true;
 
   private scene: WebGLRenderTarget;
@@ -193,7 +196,9 @@ export class PostFX {
         src = dst;
       }
       this.final.uniforms['tBloom']!.value = src.texture;
+      this.mirror.value = this.ups[1]!.texture;
     }
+    this.mirrorGain.value = this.bloom ? 1 : 0;
     this.final.uniforms['uBloom']!.value = this.bloom ? 0.5 : 0;
     this.final.uniforms['tScene']!.value = this.scene.texture;
     this.draw(this.final, null);

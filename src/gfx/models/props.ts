@@ -2,6 +2,7 @@ import type { BufferGeometry } from 'three';
 import type { PowerKind } from '../../entities/PowerUp';
 import { POWERS } from '../../entities/PowerUp';
 import { PAL } from '../../game/config';
+import type { LevelId } from '../../game/level';
 import { TAU } from '../../game/math';
 import { Kit } from '../Kit';
 
@@ -68,29 +69,47 @@ export const meteorGeometry = (): BufferGeometry => {
   return k.build();
 };
 
+/** Acabado de las cajas de un nivel: cuerpo, bastidor, tapa, cantoneras y piloto. */
+interface CrateSkin {
+  body: number;
+  frame: number;
+  lid: number;
+  corner: number;
+  /** Lo que brillan las cantoneras. */
+  shine: number;
+  lamp: number;
+}
+const CRATE: CrateSkin = { body: 0x4f5d72, frame: 0x9aa7ba, lid: 0x36414f, corner: PAL.orange, shine: 0, lamp: PAL.cyan };
+const CRATE_SKINS: Partial<Record<LevelId, CrateSkin>> = {
+  // De contrabando: negras, con las cantoneras de neón.
+  barrio: { body: 0x2b2a3c, frame: 0x6d6b90, lid: 0x1d1c2a, corner: 0xff2f8a, shine: 0.7, lamp: 0x22e6ff },
+};
+
 /** Caja de suministros. Celda de 1,5 m, caja de 1,36 m. */
-export const crateGeometry = (): BufferGeometry => {
+export const crateGeometry = (level: LevelId): BufferGeometry => {
   const k = new Kit();
+  const skin = CRATE_SKINS[level] ?? CRATE;
   const s = 1.3;
   const h = 1.16;
-  k.box(s - 0.1, h - 0.08, s - 0.1, { color: 0x4f5d72, metal: 0.5, rough: 0.5, at: [0, h / 2, 0], bevel: 0.06 });
-  const frame = { color: 0x9aa7ba, metal: 0.6, rough: 0.4, bevel: 0 } as const;
+  k.box(s - 0.1, h - 0.08, s - 0.1, { color: skin.body, metal: 0.5, rough: 0.5, at: [0, h / 2, 0], bevel: 0.06 });
+  const frame = { color: skin.frame, metal: 0.6, rough: 0.4, bevel: 0 } as const;
+  const corner = { color: skin.corner, glow: skin.shine, metal: 0.3, rough: 0.45 } as const;
   for (const x of [-1, 1]) {
     for (const z of [-1, 1]) {
       k.box(0.17, h, 0.17, { ...frame, at: [(x * (s - 0.14)) / 2, h / 2, (z * (s - 0.14)) / 2] });
-      k.box(0.24, 0.2, 0.24, { color: PAL.orange, metal: 0.3, rough: 0.45, at: [(x * (s - 0.18)) / 2, h - 0.09, (z * (s - 0.18)) / 2], bevel: 0.05 });
+      k.box(0.24, 0.2, 0.24, { ...corner, at: [(x * (s - 0.18)) / 2, h - 0.09, (z * (s - 0.18)) / 2], bevel: 0.05 });
     }
   }
   k.radial(4, () => {
     k.box(s - 0.2, 0.13, 0.12, { ...frame, at: [0, 0.08, s / 2 - 0.07] });
     k.box(s - 0.2, 0.13, 0.12, { ...frame, at: [0, h - 0.08, s / 2 - 0.07] });
     k.box(0.62, 0.34, 0.05, { ...BLACK, at: [0, h / 2, s / 2 - 0.04], bevel: 0 });
-    k.box(0.44, 0.07, 0.03, { color: PAL.cyan, glow: 1.3, at: [0, h / 2, s / 2 - 0.01], bevel: 0 });
+    k.box(0.44, 0.07, 0.03, { color: skin.lamp, glow: 1.3, at: [0, h / 2, s / 2 - 0.01], bevel: 0 });
   });
   // Tapa con aspa: legible desde la cámara cenital.
-  k.box(0.78, 0.05, 0.78, { color: 0x36414f, metal: 0.55, rough: 0.5, at: [0, h - 0.02, 0], bevel: 0 });
+  k.box(0.78, 0.05, 0.78, { color: skin.lid, metal: 0.55, rough: 0.5, at: [0, h - 0.02, 0], bevel: 0 });
   for (const a of [Math.PI / 4, -Math.PI / 4]) k.box(1.12, 0.06, 0.12, { ...frame, at: [0, h, 0], rot: [0, a, 0] });
-  k.cyl(0.17, 0.17, 0.08, 8, { color: PAL.orange, metal: 0.35, rough: 0.45, at: [0, h + 0.01, 0], flat: true });
+  k.cyl(0.17, 0.17, 0.08, 8, { ...corner, at: [0, h + 0.01, 0], flat: true });
   return k.build([0, 0.5, 0.45], 'above');
 };
 

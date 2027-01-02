@@ -6,14 +6,17 @@ import { BeltSystem } from '../systems/BeltSystem';
 import { BombSystem } from '../systems/BombSystem';
 import { CrateSystem } from '../systems/CrateSystem';
 import { HazardSystem } from '../systems/HazardSystem';
-import { MeteorSystem } from '../systems/MeteorSystem';
 import { MineSystem } from '../systems/MineSystem';
 import { NavField } from '../systems/NavField';
+import { PanelSystem } from '../systems/PanelSystem';
 import { PowerUpSystem } from '../systems/PowerUpSystem';
 import { ProjectileSystem } from '../systems/ProjectileSystem';
+import { PuddleSystem } from '../systems/PuddleSystem';
 import { RobotSystem } from '../systems/RobotSystem';
 import { ScoreSystem } from '../systems/ScoreSystem';
 import { SectorSystem } from '../systems/SectorSystem';
+import { StormSystem } from '../systems/StormSystem';
+import { TrainSystem } from '../systems/TrainSystem';
 import { WaveSystem } from '../systems/WaveSystem';
 import { KITS } from './config';
 import { Emitter } from './events';
@@ -43,7 +46,10 @@ export class World {
   readonly powers = new PowerUpSystem(this);
   readonly crates = new CrateSystem(this);
   readonly belts = new BeltSystem(this);
-  readonly meteors = new MeteorSystem(this);
+  readonly storm = new StormSystem(this);
+  readonly puddles = new PuddleSystem(this);
+  readonly panels = new PanelSystem(this);
+  readonly trains = new TrainSystem(this);
   readonly waves = new WaveSystem(this);
   readonly score = new ScoreSystem(this);
 
@@ -75,6 +81,9 @@ export class World {
     this.powers.reset();
     this.grid.load(turnOf(fromWave + 1).level);
     this.sectors.reset(fromWave);
+    this.puddles.reset();
+    this.panels.reset();
+    this.trains.reset();
     // Se empieza en el distrito de la oleada que toca, un poco por debajo del centro.
     const { x, z } = this.sectors.target;
     const at = this.grid.ground({ x, z: z + 2.2 }, 0.45);
@@ -96,10 +105,13 @@ export class World {
     }
     this.robots.update(dt);
     this.belts.update(dt);
+    this.trains.update(dt);
     this.bombs.update(dt);
     this.shots.update(dt);
-    this.meteors.update(dt);
+    this.storm.update(dt);
     this.hazards.update(dt);
+    this.puddles.update(dt);
+    this.panels.update(dt);
     this.mines.update(dt);
     this.crates.update(dt);
     this.powers.update(dt);
@@ -116,6 +128,8 @@ export class World {
 
   draw(d: DrawList): void {
     this.sectors.draw(d);
+    this.panels.draw(d);
+    this.trains.draw(d);
     this.crates.draw(d);
     this.mines.draw(d);
     this.powers.draw(d);
